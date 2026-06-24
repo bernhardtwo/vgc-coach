@@ -1,5 +1,7 @@
 import argparse
+import json
 
+from coach import analyze as analyze_mod
 from coach.facts import damage, dex, speed, types
 from coach.ingest import load
 from coach.parse import ParsedReplay, parse
@@ -18,6 +20,17 @@ def main(argv: list[str] | None = None) -> int:
     dump_p.add_argument(
         "replay",
         help="URL del replay o ruta a un archivo (.html/.json/.log).",
+    )
+
+    analyze_p = sub.add_parser(
+        "analyze",
+        help="Volcado de hechos por turno (parse -> state -> facts) de un replay.",
+    )
+    analyze_p.add_argument(
+        "replay", help="URL del replay o ruta a un archivo (.html/.json/.log)."
+    )
+    analyze_p.add_argument(
+        "--json", action="store_true", help="Emite el bundle como JSON."
     )
 
     calc_p = sub.add_parser(
@@ -43,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "dump":
         return _cmd_dump(args.replay)
+    if args.command == "analyze":
+        return _cmd_analyze(args)
     if args.command == "calc":
         return _cmd_calc(args)
     parser.print_help()
@@ -51,6 +66,17 @@ def main(argv: list[str] | None = None) -> int:
 
 def _cmd_dump(replay: str) -> int:
     print(_render_dump(parse(load(replay))))
+    return 0
+
+
+def _cmd_analyze(args: argparse.Namespace) -> int:
+    replay = parse(load(args.replay))
+    with damage.DamageCalculator() as calc:
+        reports = analyze_mod.analyze(replay, calc)
+    if args.json:
+        print(json.dumps(analyze_mod.report_to_dict(reports), ensure_ascii=False))
+    else:
+        print(_render_analyze(reports))
     return 0
 
 
@@ -212,6 +238,130 @@ def _render_reveals(replay: ParsedReplay) -> list[str]:
         if bits:
             rows.append(f"  {key} — {', '.join(bits)}")
     return rows
+
+
+def _render_analyze(reports: list[analyze_mod.TurnReport]) -> str:
+    blocks = [_render_turn(r) for r in reports]
+    return "\n\n".join(blocks)
+
+
+def _render_turn(r: analyze_mod.TurnReport) -> str:
+    lines = [f"═══ {r.label} ═══"]
+    field_bits = []
+    if r.weather:
+        field_bits.append(f"clima {r.weather}")
+    if r.terrain:
+        field_bits.append(f"terreno {r.terrain}")
+    if r.trick_room:
+        field_bits.append("Trick Room")
+    if field_bits:
+        lines.append("Campo: " + " · ".join(field_bits))
+    side_bits = [
+        f"{pid} {cond}"
+        for pid in ("p1", "p2")
+        for cond, on in (
+            ("Tailwind", r.sides[pid].tailwind),
+            ("Reflect", r.sides[pid].reflect),
+            ("Light Screen", r.sides[pid].light_screen),
+            ("Aurora Veil", r.sides[pid].aurora_veil),
+        )
+        if on
+    ]
+    if side_bits:
+        lines.append("Lados: " + " | ".join(side_bits))
+
+    lines.append("Activos:")
+    lines += [f"  {_active_line(a)}" for a in r.actives]
+
+    lines += _speed_lines(r)
+    lines += _attack_lines(r.attacks)
+    if r.notes:
+        lines.append("Notas:")
+        lines += [f"  - {n}" for n in r.notes]
+    return "\n".join(lines)
+
+
+def _hp_str(hp: dict | None) -> str:
+    if hp is None:
+        return "?"
+    if hp.get("fainted"):
+        return "KO"
+    return f"{hp['cur']}/{hp['max']}" if hp["exact"] else f"{hp['cur']}%"
+
+
+def _boosts_str(boosts: dict[str, int]) -> str:
+    return " ".join(f"{v:+d} {k}" for k, v in boosts.items() if v)
+
+
+def _active_line(a: analyze_mod.ActiveOut) -> str:
+    parts = [a.pos, a.species, _hp_str(a.hp)]
+    if a.status:
+        parts.append(a.status)
+    boosts = _boosts_str(a.boosts)
+    if boosts:
+        parts.append(boosts)
+    rev = [
+        f"{label} {value}"
+        for label, value in (("objeto", a.item), ("hab", a.ability), ("mega", a.mega))
+        if value
+    ]
+    line = "  ".join(parts)
+    if rev:
+        line += f"  [{', '.join(rev)}]"
+    if a.illusion:
+        line += "  (Ilusión)"
+    return line
+
+
+def _speed_lines(r: analyze_mod.TurnReport) -> list[str]:
+    if not r.speed_order:
+        return []
+    suffix = ", Trick Room" if r.trick_room else ""
+    lines = [f"Velocidad (orden de acción{suffix}):"]
+    assumed: list[str] = []
+    for e in r.speed_order:
+        mods = [a for a in e.assumptions if not a.startswith("supuesto:")]
+        value = e.speed if e.speed is not None else "?"
+        tail = f"  ({'; '.join(mods)})" if mods else ""
+        lines.append(f"  {e.pos} {e.species} {value}{tail}")
+        for a in e.assumptions:
+            if a.startswith("supuesto:") and a not in assumed:
+                assumed.append(a)
+    if assumed:
+        lines.append("  " + "; ".join(assumed))
+    return lines
+
+
+def _attack_lines(attacks: list[analyze_mod.AttackOut]) -> list[str]:
+    if not attacks:
+        return []
+    lines = ["Ataques:"]
+    for a in attacks:
+        target = f"{a.target_pos} {a.target}" if a.target else "—"
+        head = f"  {a.attacker_pos} {a.attacker} · {a.move} → {target}"
+        if a.outcome:
+            head += f"  ({a.outcome})"
+        lines.append(head)
+        if a.type:
+            notes = f"  {' '.join(a.type.notes)}" if a.type.notes else ""
+            lines.append(f"    tipo: {a.type.move_type} → {a.type.label}{notes}")
+        if a.expected:
+            e = a.expected
+            ko = f" · {e.ko_text}" if e.ko_text else ""
+            lines.append(
+                f"    esperado: {e.min_damage}-{e.max_damage} "
+                f"({e.min_pct}%-{e.max_pct}%){ko}"
+            )
+        if a.observed:
+            o = a.observed
+            unit = "HP" if o.unit == "hp" else "%"
+            lines.append(
+                f"    observado: {_hp_str(o.from_hp)}→{_hp_str(o.to_hp)} "
+                f"(−{o.delta} {unit})"
+            )
+        for note in a.assumptions:
+            lines.append(f"    {note}")
+    return lines
 
 
 if __name__ == "__main__":

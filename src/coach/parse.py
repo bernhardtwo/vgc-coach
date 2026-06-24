@@ -67,7 +67,7 @@ _NOISE = {
     "-anim",
 }
 
-_REVEAL_KINDS = {"-item", "-enditem", "-ability", "detailschange"}
+REVEAL_KINDS = {"-item", "-enditem", "-ability", "detailschange"}
 
 
 def parse(log: str) -> ParsedReplay:
@@ -103,8 +103,8 @@ def parse(log: str) -> ParsedReplay:
             replay.winner = args[0] if args else None
         else:
             current.events.append(Event(kind=kind, args=args))
-            if kind in _REVEAL_KINDS:
-                _record_reveal(replay.reveals, kind, args)
+            if kind in REVEAL_KINDS:
+                record_reveal(replay.reveals, kind, args)
 
     return replay
 
@@ -131,7 +131,7 @@ def _handle_poke(replay: ParsedReplay, args: list[str]) -> None:
     replay.team_preview.setdefault(args[0], []).append(args[1])
 
 
-def _record_reveal(reveals: dict[str, Reveals], kind: str, args: list[str]) -> None:
+def record_reveal(reveals: dict[str, Reveals], kind: str, args: list[str]) -> None:
     if not args:
         return
     player, _, name = parse_actor(args[0])
