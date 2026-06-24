@@ -1,0 +1,13 @@
+{
+  "name": "vgc-coach-sidecar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Node sidecar bridging @smogon/calc (Gen 9) for vgc-replay-coach.",
+  "scripts": {
+    "export-dex": "node export-dex.mjs"
+  },
+  "dependencies": {
+    "@smogon/calc": "0.11.0"
+  }
+}
