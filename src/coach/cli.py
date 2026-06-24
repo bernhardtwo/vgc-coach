@@ -348,17 +348,22 @@ def _attack_lines(attacks: list[analyze_mod.AttackOut]) -> list[str]:
         if a.expected:
             e = a.expected
             ko = f" · {e.ko_text}" if e.ko_text else ""
-            lines.append(
-                f"    esperado: {e.min_damage}-{e.max_damage} "
-                f"({e.min_pct}%-{e.max_pct}%){ko}"
-            )
+            pts = f"{e.min_damage}-{e.max_damage}"
+            pct = f"{e.min_pct}%-{e.max_pct}%"
+            if e.max_hp_known:
+                basis = f"{pct} de {e.defender_max_hp} HP"
+            else:
+                basis = f"{pct} vs maxHP asumido {e.defender_max_hp}"
+                pts += " pts"
+            lines.append(f"    esperado: {pts} ({basis}){ko}")
         if a.observed:
             o = a.observed
-            unit = "HP" if o.unit == "hp" else "%"
-            lines.append(
-                f"    observado: {_hp_str(o.from_hp)}→{_hp_str(o.to_hp)} "
-                f"(−{o.delta} {unit})"
-            )
+            tr = f"{_hp_str(o.from_hp)}→{_hp_str(o.to_hp)}"
+            if o.exact:
+                detail = f"−{o.delta} HP = {o.pct}% de {o.vs_max_hp}"
+            else:
+                detail = f"−{o.delta}% del HP real, desconocido"
+            lines.append(f"    observado: {tr} ({detail})")
         for note in a.assumptions:
             lines.append(f"    {note}")
     return lines

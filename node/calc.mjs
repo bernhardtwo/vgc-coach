@@ -29,14 +29,25 @@ function runCalc(req) {
     new Move(gen, req.move),
     new Field(clean(req.field)),
   );
+  // Pin the defender's real maxHP (exact-HP side) without inferring a spread:
+  // HP is absent from the damage formula, so this only fixes the %/KO
+  // denominator and leaves Def/SpD as the assumed neutral spread. Done on the
+  // post-calc clone because kochance()/desc()/maxHP() read it lazily.
+  const known = typeof req.defenderMaxHP === 'number' && req.defenderMaxHP > 0;
+  if (known) {
+    result.defender.rawStats.hp = req.defenderMaxHP;
+    result.defender.stats.hp = req.defenderMaxHP;
+    result.defender.originalCurHP = req.defenderMaxHP;
+  }
   const [min, max] = result.range();
-  const maxHP = defender.maxHP();
+  const maxHP = result.defender.maxHP();
   const out = {
     minDamage: min,
     maxDamage: max,
     minPct: Math.round((min / maxHP) * 1000) / 10,
     maxPct: Math.round((max / maxHP) * 1000) / 10,
     defenderMaxHP: maxHP,
+    maxHPKnown: known,
     desc: null,
     koText: null,
     koChance: null,

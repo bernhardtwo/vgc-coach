@@ -19,10 +19,7 @@ from coach.parse import ParsedReplay, Reveals
 from coach.state import HP, Mon, MoveEvent, TurnState, reconstruct
 
 _DMG_BOOSTS = ("atk", "def", "spa", "spd", "spe")
-_SPREAD_NOTE = (
-    "spread no revelado: cálculo con 0 EV, naturaleza neutra y 31 IV "
-    "(atacante y defensor)"
-)
+_SPREAD_NOTE = "EVs/naturaleza/IVs no revelados (Atk/Def/SpA/SpD: 0 EV, neutra, 31 IV)"
 
 
 @dataclass
@@ -61,7 +58,8 @@ class ExpectedDamage:
     max_damage: int
     min_pct: float
     max_pct: float
-    defender_max_hp: int
+    defender_max_hp: int  # denominator the percentages are taken against
+    max_hp_known: bool  # True: real maxHP; False: assumed neutral spread
     ko_text: str | None
     desc: str | None
 
@@ -71,6 +69,8 @@ class ObservedDamage:
     from_hp: dict | None
     to_hp: dict | None
     delta: int | None
+    pct: float | None  # against vs_max_hp (real) when exact, else against 100
+    vs_max_hp: int | None  # real maxHP when exact; None when only a percentage
     exact: bool
     unit: str  # "hp" | "%"
 
@@ -262,10 +262,12 @@ def _expected(
     if mv.attacker_mon is None or mv.target_mon is None:
         return None, []
     defender_player = mv.target_mon.pos[:2]
+    thp = mv.target_mon.hp
+    known_max = thp.max if (thp is not None and thp.exact) else None
     try:
         facts = calc.calc(
             _to_pokemon(mv.attacker_mon, ts.reveals),
-            _to_pokemon(mv.target_mon, ts.reveals),
+            _to_pokemon(mv.target_mon, ts.reveals, max_hp=known_max),
             mv.move,
             _to_field(ts, defender_player),
         )
@@ -277,26 +279,55 @@ def _expected(
         min_pct=facts.min_pct,
         max_pct=facts.max_pct,
         defender_max_hp=facts.defender_max_hp,
+        max_hp_known=facts.max_hp_known,
         ko_text=facts.ko_text,
         desc=facts.desc,
     )
-    return expected, [_SPREAD_NOTE]
+    return expected, _assumptions(mv, ts, known_max)
+
+
+def _assumptions(mv: MoveEvent, ts: TurnState, known_max: int | None) -> list[str]:
+    notes = [_SPREAD_NOTE]
+    if known_max is not None:
+        notes.append(
+            f"HP del defensor: {known_max} real (Def/SpD aún asumidos); "
+            "porcentajes contra el HP real"
+        )
+    else:
+        notes.append(
+            "maxHP del defensor asumido: esperado% va contra maxHP asumido y "
+            "observado% contra el HP real (desconocido); no comparar directamente"
+        )
+    unrevealed = [
+        who
+        for who, mon in (("atacante", mv.attacker_mon), ("defensor", mv.target_mon))
+        if mon is not None
+        and not getattr(_reveal(ts.reveals, mon.pos, mon.base_species), "ability", None)
+    ]
+    if unrevealed:
+        notes.append("habilidad asumida (no revelada): " + ", ".join(unrevealed))
+    return notes
 
 
 def _observed(mv: MoveEvent) -> ObservedDamage | None:
     if mv.from_hp is None or mv.to_hp is None:
         return None
     delta = mv.from_hp.cur - mv.to_hp.cur
+    max_hp = mv.to_hp.max
     return ObservedDamage(
         from_hp=_hp_dict(mv.from_hp),
         to_hp=_hp_dict(mv.to_hp),
         delta=delta,
+        pct=round(delta / max_hp * 100, 1) if max_hp else None,
+        vs_max_hp=max_hp if mv.to_hp.exact else None,
         exact=mv.to_hp.exact,
         unit="hp" if mv.to_hp.exact else "%",
     )
 
 
-def _to_pokemon(mon: Mon, reveals: dict[str, Reveals]) -> damage.Pokemon:
+def _to_pokemon(
+    mon: Mon, reveals: dict[str, Reveals], max_hp: int | None = None
+) -> damage.Pokemon:
     rev = _reveal(reveals, mon.pos, mon.base_species)
     boosts = {k: v for k, v in mon.boosts.items() if k in _DMG_BOOSTS and v}
     return damage.Pokemon(
@@ -306,6 +337,7 @@ def _to_pokemon(mon: Mon, reveals: dict[str, Reveals]) -> damage.Pokemon:
         ability=rev.ability if rev else None,
         boosts=boosts or None,
         status=mon.status,
+        max_hp=max_hp,
     )
 
 

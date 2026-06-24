@@ -16,13 +16,21 @@ combate (coherente con ADR-0006). El snapshot por turno es el estado al final de
 turno; el orden de velocidad se computa sobre el `board` = activos que entran al
 turno (snapshot del fin del turno anterior).
 
-### 2. HP asimétrico y honesto
+### 2. HP asimétrico y honesto; contraste con denominador limpio
 Tus Pokémon traen HP exacto (`x/ymax`); los del rival, porcentaje. Se detecta por
 token: denominador `!= 100` es HP real (`exact=True`); `/100` es porcentaje. No se
 fabrica el valor faltante. El daño se expone como contraste OBSERVADO (delta de HP
-del log) vs ESPERADO (rango de `@smogon/calc`), sin reconciliarlos: el calc asume
-spread neutro (0 EV, naturaleza neutra, 31 IV) y su `defenderMaxHP` puede diferir
-del real; ese hueco es la señal, no un bug, y se deja para una fase posterior.
+del log) vs ESPERADO (rango de `@smogon/calc`), sin interpretarlo.
+
+Para que la señal no se contamine con supuestos donde ya hay dato real, al calc se
+le enchufan los stats conocidos antes de caer en defaults: objeto y habilidad
+revelados, boosts/drops del estado y, cuando el HP es exacto, el `maxHP` real. El
+`maxHP` se fija directo sobre el defensor (HP no entra en la fórmula de daño, así
+que no se deduce spread: solo fija el denominador de %/KO); Def/SpD siguen
+asumidos (0 EV, neutra) y se etiquetan. Así esperado% y observado% van contra el
+MISMO maxHP real. Donde el rival solo da %, el `maxHP` queda asumido: el esperado
+se expone en puntos crudos con su maxHP asumido etiquetado y el observado como %,
+marcados para no compararse ingenuamente. Inferir el spread es Fase 3.
 
 ### 3. Ilusión: marcar, no adivinar
 El caso común (evento `replace`) voltea el hueco a la especie real, levanta un

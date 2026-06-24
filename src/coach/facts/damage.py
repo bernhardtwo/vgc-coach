@@ -28,6 +28,7 @@ class Pokemon:
     status: str | None = None
     tera_type: str | None = None
     cur_hp: int | None = None
+    max_hp: int | None = None  # known real maxHP; pins %/KO without inferring spread
 
 
 @dataclass
@@ -47,6 +48,7 @@ class DamageFacts:
     min_pct: float
     max_pct: float
     defender_max_hp: int
+    max_hp_known: bool
     ko_text: str | None
     ko_chance: float | None
     ko_hits: int | None
@@ -120,6 +122,8 @@ class DamageCalculator:
             "move": move,
             "field": _field_json(field or Field()),
         }
+        if defender.max_hp is not None:
+            request["defenderMaxHP"] = defender.max_hp
         proc.stdin.write(json.dumps(request) + "\n")
         proc.stdin.flush()
         line = proc.stdout.readline()
@@ -137,6 +141,7 @@ class DamageCalculator:
             min_pct=r["minPct"],
             max_pct=r["maxPct"],
             defender_max_hp=r["defenderMaxHP"],
+            max_hp_known=r.get("maxHPKnown", False),
             ko_text=r["koText"],
             ko_chance=r["koChance"],
             ko_hits=r["koHits"],
