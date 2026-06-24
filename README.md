@@ -53,6 +53,7 @@ Early and in active development, built in phases:
 
 ## Why
 
+<<<<<<< HEAD
 A side project to get sharper at VGC, and to keep exercising the same tool-grounded, agentic patterns from my larger work on a problem I actually care about.
 =======
 ```sh
@@ -89,3 +90,6 @@ inventa en silencio**: asume por defecto la inversión máxima en el stat releva
 de velocidad. Es configurable vía `SpeedAssumptions`. Para daño, pasa el spread
 que quieras evaluar; el cliente reenvía exactamente lo que recibe.
 >>>>>>> 0f77457 (docs: sidecar setup and spread-assumptions note)
+=======
+A side project to get sharper at VGC, and to keep exercising the same tool-grounded, agentic patterns from my larger work on a problem I actually care about.
+>>>>>>> 0a5242c (docs: sidecar setup and spread-assumptions note)
