@@ -1,9 +1,14 @@
 import argparse
 import json
+import sys
+
+from pydantic import ValidationError
 
 from coach import analyze as analyze_mod
 from coach.facts import damage, dex, speed, types
 from coach.ingest import load
+from coach.llm import coach as coach_mod
+from coach.llm.client import LLMError, OllamaClient
 from coach.parse import ParsedReplay, parse
 
 
@@ -33,6 +38,17 @@ def main(argv: list[str] | None = None) -> int:
         "--json", action="store_true", help="Emite el bundle como JSON."
     )
 
+    review_p = sub.add_parser(
+        "review",
+        help="Reporte de coaching (LLM) sobre los hechos de un replay.",
+    )
+    review_p.add_argument(
+        "replay", help="URL del replay o ruta a un archivo (.html/.json/.log)."
+    )
+    review_p.add_argument(
+        "--json", action="store_true", help="Emite el CoachReport como JSON."
+    )
+
     calc_p = sub.add_parser(
         "calc", help="Bundle de hechos (daño, tipo, velocidad) de un matchup."
     )
@@ -58,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_dump(args.replay)
     if args.command == "analyze":
         return _cmd_analyze(args)
+    if args.command == "review":
+        return _cmd_review(args)
     if args.command == "calc":
         return _cmd_calc(args)
     parser.print_help()
@@ -77,6 +95,22 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         print(json.dumps(analyze_mod.report_to_dict(reports), ensure_ascii=False))
     else:
         print(_render_analyze(reports))
+    return 0
+
+
+def _cmd_review(args: argparse.Namespace) -> int:
+    replay = parse(load(args.replay))
+    with damage.DamageCalculator() as calc:
+        reports = analyze_mod.analyze(replay, calc)
+    try:
+        report = coach_mod.review(reports, OllamaClient(), replay)
+    except (LLMError, ValidationError) as exc:
+        print(f"No se pudo generar el reporte: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(report.model_dump_json(indent=2))
+    else:
+        print(_render_report(report))
     return 0
 
 
@@ -367,6 +401,21 @@ def _attack_lines(attacks: list[analyze_mod.AttackOut]) -> list[str]:
         for note in a.assumptions:
             lines.append(f"    {note}")
     return lines
+
+
+def _render_report(report: coach_mod.CoachReport) -> str:
+    lines = ["Momentos clave:"]
+    lines += [f"  T{m.turn}: {m.summary}" for m in report.key_moments]
+    lines.append("\nMisplays:")
+    if not report.misplays:
+        lines.append("  (ninguno detectado)")
+    for m in report.misplays:
+        lines.append(f"  T{m.turn}: {m.what_happened}")
+        lines.append(f"    mejor línea: {m.better_line}")
+        lines.append(f"    razón: {m.reasoning}")
+    lines.append("\nConclusiones:")
+    lines += [f"  - {t}" for t in report.takeaways]
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
