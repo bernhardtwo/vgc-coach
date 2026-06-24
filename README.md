@@ -13,12 +13,19 @@
 
 ## What it is
 
+<<<<<<< HEAD
 vgc-coach analyzes Pokémon Showdown replays for the current VGC format (Regulation Set M-B / Pokémon Champions) and helps you play better. It ingests a replay, reconstructs the battle, computes the hard facts that decide a turn (damage rolls, speed order, type matchups, item and ability reveals), and lets a local language model reason over those facts to point out misplays and stronger lines.
+=======
+Fase 2 (capa de hechos). El plan completo y los criterios de aceptación están en
+[`docs/spec-0000.md`](docs/spec-0000.md). La guía de setup de Ollama y de uso
+llega en la Fase 6.
+>>>>>>> 0f77457 (docs: sidecar setup and spread-assumptions note)
 
 The design is tool-grounded: the model never guesses at numbers. Every damage calc, speed comparison, and type interaction is computed in code and handed to the model as ground truth, so the analysis stays accurate and explainable. It runs entirely on a local LLM through Ollama, with no API keys, no cost, and no rate limits.
 
 ## How it works
 
+<<<<<<< HEAD
 ```
 replay  ->  ingest  ->  parse  ->  facts  ->  LLM analysis
 ```
@@ -47,3 +54,38 @@ Early and in active development, built in phases:
 ## Why
 
 A side project to get sharper at VGC, and to keep exercising the same tool-grounded, agentic patterns from my larger work on a problem I actually care about.
+=======
+```sh
+uv run coach --help
+uv run coach dump data/replays/replay-01.html
+uv run coach calc Garchomp Pelipper Earthquake --weather rain
+```
+
+## Sidecar de daño (Node)
+
+El daño se calcula con [`@smogon/calc`](https://github.com/smogon/damage-calc) a
+través de un sidecar de Node (`node/`). Instálalo una vez:
+
+```sh
+cd node && npm install
+```
+
+El dex de Gen 9 que consumen `speed.py` y `types.py` se vuelca a
+`data/dex-gen9.json` desde ese mismo paquete (una sola fuente de verdad). Está
+versionado en el repo; para regenerarlo tras subir `@smogon/calc`:
+
+```sh
+cd node && npm run export-dex
+```
+
+Los tests que necesitan el sidecar llevan el marker `node`. Sin Node instalado se
+saltan solos; para deseleccionarlos a mano: `uv run pytest -m "not node"`.
+
+## Supuestos de spread (coach honesto)
+
+Cuando un replay no revela EVs, naturaleza o IVs, la capa de hechos **no los
+inventa en silencio**: asume por defecto la inversión máxima en el stat relevante
+(252 EV + naturaleza favorable, 31 IV) y **lista el supuesto** en cada resultado
+de velocidad. Es configurable vía `SpeedAssumptions`. Para daño, pasa el spread
+que quieras evaluar; el cliente reenvía exactamente lo que recibe.
+>>>>>>> 0f77457 (docs: sidecar setup and spread-assumptions note)
