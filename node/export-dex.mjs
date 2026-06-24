@@ -19,7 +19,13 @@ for (const s of gen.species) {
 
 const moves = {};
 for (const m of gen.moves) {
-  moves[m.id] = { name: m.name, type: m.type, category: m.category, bp: m.basePower };
+  moves[m.id] = {
+    name: m.name,
+    type: m.type,
+    category: m.category,
+    bp: m.basePower,
+    priority: m.priority ?? 0,
+  };
 }
 
 const dest = process.argv[2] ?? new URL('../data/dex-gen9.json', import.meta.url).pathname;

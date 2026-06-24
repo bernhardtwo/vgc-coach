@@ -29,8 +29,9 @@ _DMG_BOOSTS = ("atk", "def", "spa", "spd", "spe")
 class SpreadHypothesis:
     nature: str
     sp: dict[str, int]
-    weight: float  # renormalized among the kept hypotheses; sums to 1
-    source: str  # "prior" — what the chaos marginal proposed (3c will reweight)
+    weight: float  # prior weight (3b), renormalized among kept hypotheses; sums to 1
+    source: str  # "prior" — the chaos marginal that proposed it
+    posterior: float = 0.0  # 3c weight after the replay evidence; sums to 1
 
 
 @dataclass
@@ -47,6 +48,8 @@ class ActiveOut:
     mega: str | None
     spread_source: str  # "equipo" | "prior" | "molde" | "desconocido"
     spread_hypotheses: list[SpreadHypothesis]  # >1 only for a rival's open spread
+    spread_trace: list[str]  # 3c: short notes of what evidence moved the weights
+    spread_read: str | None  # 3c: coach-language conclusion (no weights/names)
     fainted: bool
     illusion: bool
 
@@ -192,7 +195,10 @@ def analyze(
     illusion = _illusion_reveals(replay)
     owner = _detect_owner(states)
     team = team or {}
-    return [_turn_report(ts, calc, book, team, owner, illusion) for ts in states]
+    estimates = _bayesian_update(states, calc, book, team, owner, illusion)
+    return [
+        _turn_report(ts, calc, book, team, owner, illusion, estimates) for ts in states
+    ]
 
 
 def report_to_dict(reports: list[TurnReport]) -> list[dict]:
@@ -263,6 +269,7 @@ def _turn_report(
     team: dict[str, TeamMember],
     owner: str | None,
     illusion: dict[str, int],
+    estimates: dict[str, "_Estimate"],
 ) -> TurnReport:
     sides = {
         p: SideOut(
@@ -275,7 +282,7 @@ def _turn_report(
         for p, s in ts.sides.items()
     }
     actives = [
-        _active_out(mon, ts.number, book, team, owner)
+        _active_out(mon, ts.number, book, team, owner, estimates)
         for player in ("p1", "p2")
         for slot in ("a", "b")
         if (mon := ts.sides[player].active.get(slot)) is not None
@@ -418,11 +425,13 @@ def _active_out(
     book: RevealBook,
     team: dict[str, TeamMember],
     owner: str | None,
+    estimates: dict[str, "_Estimate"],
 ) -> ActiveOut:
     r = _resolve(mon, turn, book, team, owner)
     mega = (
         mon.species if (mon.species != mon.base_species and not mon.illusion) else None
     )
+    hyps, trace, read = _apply_estimate(r, dex.to_id(mon.base_species), estimates)
     return ActiveOut(
         pos=mon.pos,
         species=mon.species,
@@ -435,10 +444,28 @@ def _active_out(
         ability_source=r.ability_source,
         mega=mega,
         spread_source=r.spread_source,
-        spread_hypotheses=r.hypotheses,
+        spread_hypotheses=hyps,
+        spread_trace=trace,
+        spread_read=read,
         fainted=mon.fainted,
         illusion=mon.illusion,
     )
+
+
+def _apply_estimate(
+    r: _Resolved, sp_id: str, estimates: dict[str, "_Estimate"]
+) -> tuple[list[SpreadHypothesis], list[str], str | None]:
+    """Attach 3c posteriors/trace/read to a mon's prior hypotheses. With no
+    evidence the posterior just equals the prior weight."""
+    if not r.hypotheses:
+        return [], [], None
+    est = estimates.get(sp_id) if r.spread_source == "prior" else None
+    posts = est.weights if est else [h.weight for h in r.hypotheses]
+    hyps = [
+        SpreadHypothesis(h.nature, h.sp, h.weight, h.source, round(p, 3))
+        for h, p in zip(r.hypotheses, posts, strict=True)
+    ]
+    return hyps, (est.trace if est else []), (est.read if est else None)
 
 
 def _speed_order(
@@ -665,3 +692,276 @@ def _to_field(ts: TurnState, defender_player: str) -> damage.Field:
         game_type="Doubles",
         defender_side=screens or None,
     )
+
+
+# --- Fase 3c: Bayesian reweighting of the rival's spread hypotheses -----------
+#
+# posterior(hyp) ∝ prior(hyp) · ∏ verosimilitud(evidencia | hyp). Evidence is
+# soft (a likelihood floor, never zero) and only moves weights when it
+# discriminates (equal likelihoods cancel on renormalization). Only the free
+# spread is updated; revealed/team/mold fields are not. Damage evidence needs
+# YOUR mon known (team file) to bound the rival's offense or bulk; speed evidence
+# needs an observable, equal-priority turn order against your known speed.
+
+_LIKELIHOOD_FLOOR = 0.1
+
+
+@dataclass
+class _Estimate:
+    weights: list[float]  # posterior per hypothesis, renormalized to 1
+    trace: list[str]  # short notes of what evidence moved the weights
+    read: str | None  # coach-language conclusion (no weights/hypothesis names)
+
+
+def _dmg_likelihood(observed: float, lo: float, hi: float, fainted: bool) -> float:
+    if fainted:  # observed is only a lower bound on the real damage
+        return 1.0 if hi >= observed else _LIKELIHOOD_FLOOR
+    return 1.0 if lo <= observed <= hi else _LIKELIHOOD_FLOOR
+
+
+def _speed_likelihood(your: int, hyp: int, your_first: bool, trick_room: bool) -> float:
+    consistent = (hyp <= your) if (your_first != trick_room) else (hyp >= your)
+    return 1.0 if consistent else _LIKELIHOOD_FLOOR
+
+
+def _posterior(prior: list[float], likelihoods: list[list[float]]) -> list[float]:
+    post = list(prior)
+    for lik in likelihoods:
+        post = [p * value for p, value in zip(post, lik, strict=True)]
+    total = sum(post) or 1.0
+    return [p / total for p in post]
+
+
+def _bayesian_update(
+    states: list[TurnState],
+    calc: damage.DamageCalculator,
+    book: RevealBook,
+    team: dict[str, TeamMember],
+    owner: str | None,
+    illusion: dict[str, int],
+) -> dict[str, _Estimate]:
+    priors_by_sp: dict[str, list[SpreadHypothesis]] = {}
+    for ts in states:
+        for side in ts.sides.values():
+            for mon in side.active.values():
+                r = _resolve(mon, ts.number, book, team, owner)
+                if r.spread_source == "prior" and r.hypotheses:
+                    priors_by_sp.setdefault(dex.to_id(mon.base_species), r.hypotheses)
+    if not priors_by_sp:
+        return {}
+
+    evidence: dict[str, list[tuple[list[float], str]]] = {sp: [] for sp in priors_by_sp}
+    for ts in states:
+        _damage_evidence(ts, calc, book, team, owner, illusion, priors_by_sp, evidence)
+        _speed_evidence(ts, book, team, owner, illusion, priors_by_sp, evidence)
+
+    out: dict[str, _Estimate] = {}
+    for sp, hyps in priors_by_sp.items():
+        liks = [lik for lik, _ in evidence[sp]]
+        weights = _posterior([h.weight for h in hyps], liks)
+        trace = [note for _, note in evidence[sp]]
+        out[sp] = _Estimate(weights, trace, _spread_read(hyps, weights))
+    return out
+
+
+def _record(
+    evidence: dict[str, list[tuple[list[float], str]]],
+    sp: str,
+    liks: list[float],
+    note: str,
+) -> None:
+    if max(liks) - min(liks) > 1e-9:  # only discriminating evidence moves weights
+        evidence[sp].append((liks, note))
+
+
+def _hyp_pokemon(mon: Mon, r: _Resolved, hyp: SpreadHypothesis) -> damage.Pokemon:
+    final = stats.compute_stats(r.species.base_stats, hyp.sp, hyp.nature)
+    boosts = {k: v for k, v in mon.boosts.items() if k in _DMG_BOOSTS and v}
+    return damage.Pokemon(
+        species=mon.species,
+        item=r.item,
+        ability=r.ability,
+        boosts=boosts or None,
+        status=mon.status,
+        stats=final,
+    )
+
+
+def _disguised(pos: str | None, turn: int, illusion: dict[str, int]) -> bool:
+    """True if an Illusion was active at this slot through the reveal turn —
+    evidence there belongs to the disguise, not the species shown."""
+    reveal = illusion.get(pos) if pos else None
+    return reveal is not None and reveal >= turn
+
+
+def _damage_evidence(
+    ts, calc, book, team, owner, illusion, priors_by_sp, evidence
+) -> None:
+    for mv in ts.moves:
+        if mv.to_hp is None or mv.from_hp is None:
+            continue
+        if mv.attacker_mon is None or mv.target_mon is None:
+            continue
+        try:
+            if dex.move(mv.move).category == "Status":
+                continue
+        except KeyError:
+            continue
+        atk = _resolve(mv.attacker_mon, ts.number, book, team, owner)
+        dfn = _resolve(mv.target_mon, ts.number, book, team, owner)
+        observed = mv.from_hp.cur - mv.to_hp.cur
+        fainted = mv.to_hp.fainted
+        field = _to_field(ts, mv.target_mon.pos[:2])
+
+        sp = dex.to_id(mv.target_mon.base_species)  # rival bulk vs your known attacker
+        if (
+            sp in priors_by_sp
+            and atk.spread_source == "equipo"
+            and atk.final_stats
+            and not _disguised(mv.target_pos, ts.number, illusion)
+        ):
+            attacker = _to_pokemon(mv.attacker_mon, atk)
+            liks = []
+            for hyp in priors_by_sp[sp]:
+                defender = _hyp_pokemon(mv.target_mon, dfn, hyp)
+                liks.append(
+                    _calc_likelihood(
+                        calc,
+                        attacker,
+                        defender,
+                        mv.move,
+                        field,
+                        observed,
+                        fainted,
+                        pct=True,
+                    )
+                )
+            _record(
+                evidence, sp, liks, f"T{ts.number}: {mv.target} recibió {observed}%"
+            )
+
+        sp = dex.to_id(mv.attacker_mon.base_species)  # rival offense vs your known mon
+        if (
+            sp in priors_by_sp
+            and dfn.spread_source == "equipo"
+            and dfn.final_stats
+            and not _disguised(mv.attacker_pos, ts.number, illusion)
+        ):
+            defender = _to_pokemon(mv.target_mon, dfn)
+            liks = []
+            for hyp in priors_by_sp[sp]:
+                attacker = _hyp_pokemon(mv.attacker_mon, atk, hyp)
+                liks.append(
+                    _calc_likelihood(
+                        calc,
+                        attacker,
+                        defender,
+                        mv.move,
+                        field,
+                        observed,
+                        fainted,
+                        pct=False,
+                    )
+                )
+            _record(
+                evidence, sp, liks, f"T{ts.number}: {mv.attacker} hizo {observed} HP"
+            )
+
+
+def _calc_likelihood(
+    calc, attacker, defender, move, field, observed, fainted, pct
+) -> float:
+    try:
+        facts = calc.calc(attacker, defender, move, field)
+    except RuntimeError:
+        return 1.0  # sidecar unavailable: contributes nothing
+    lo, hi = (
+        (facts.min_pct, facts.max_pct) if pct else (facts.min_damage, facts.max_damage)
+    )
+    return _dmg_likelihood(observed, lo, hi, fainted)
+
+
+def _speed_evidence(ts, book, team, owner, illusion, priors_by_sp, evidence) -> None:
+    your_moves, rival_moves = [], []
+    for idx, mv in enumerate(ts.moves):
+        if mv.attacker_mon is None:
+            continue
+        try:
+            prio = dex.move(mv.move).priority
+        except KeyError:
+            continue
+        r = _resolve(mv.attacker_mon, ts.number, book, team, owner)
+        sp = dex.to_id(mv.attacker_mon.base_species)
+        if r.spread_source == "equipo":
+            your_moves.append((idx, prio, mv.attacker_mon, r))
+        elif sp in priors_by_sp and not _disguised(
+            mv.attacker_pos, ts.number, illusion
+        ):
+            rival_moves.append((idx, prio, mv.attacker_mon, r, sp))
+
+    for yi, yp, ymon, yr in your_moves:
+        your_speed = _speed_value(ymon, yr.spread, yr, ts)
+        for ri, rp, rmon, rr, sp in rival_moves:
+            if yp != rp:
+                continue  # priority, not speed, decides this order
+            liks = [
+                _speed_likelihood(
+                    your_speed,
+                    _speed_value(
+                        rmon, stats.Spread(sp=hyp.sp, nature=hyp.nature), rr, ts
+                    ),
+                    yi < ri,
+                    ts.field.trick_room,
+                )
+                for hyp in priors_by_sp[sp]
+            ]
+            _record(
+                evidence,
+                sp,
+                liks,
+                f"T{ts.number}: orden de velocidad vs {ymon.species}",
+            )
+
+
+def _speed_value(mon: Mon, spread: stats.Spread, r: _Resolved, ts: TurnState) -> int:
+    spec = speed.SpeedSpec(
+        species=mon.species,
+        spe_sp=spread.sp.get("spe", 0),
+        nature=spread.nature,
+        item=r.item,
+        ability=r.ability,
+        boost=mon.boosts.get("spe", 0),
+        status=mon.status,
+    )
+    field = speed.SpeedField(
+        weather=ts.field.weather,
+        terrain=ts.field.terrain,
+        tailwind=ts.sides[mon.player].tailwind,
+        trick_room=ts.field.trick_room,
+    )
+    return speed.effective_speed(spec, field).value
+
+
+def _spread_read(hyps: list[SpreadHypothesis], posteriors: list[float]) -> str | None:
+    """Translate a posterior shift into coach language; None if no clear shift.
+    Compares the favoured spread against the prior favourite — never weights."""
+    prior_top = hyps[max(range(len(hyps)), key=lambda i: hyps[i].weight)]
+    best = max(range(len(hyps)), key=lambda i: posteriors[i])
+    post_top = hyps[best]
+    if post_top is prior_top or posteriors[best] < 0.45:
+        return None
+    if _sp_sum(post_top, "hp", "def", "spd") > _sp_sum(prior_top, "hp", "def", "spd"):
+        return (
+            "parece llevar inversión defensiva: aguantó más de lo que "
+            "aguantaría un spread ofensivo"
+        )
+    if _sp_sum(post_top, "atk", "spa") > _sp_sum(prior_top, "atk", "spa"):
+        return (
+            "parece llevar inversión ofensiva: pegó más fuerte de lo que "
+            "esperaría un spread defensivo"
+        )
+    return "su spread observado difiere del más común del metajuego"
+
+
+def _sp_sum(hyp: SpreadHypothesis, *keys: str) -> int:
+    return sum(hyp.sp.get(k, 0) for k in keys)

@@ -353,7 +353,7 @@ _SRC_TAG = {"revelado": "rev", "equipo": "eq", "prior": "prior", "molde": "molde
 
 def _hyp_str(h: analyze_mod.SpreadHypothesis) -> str:
     sp = ",".join(f"{k}{v}" for k, v in h.sp.items())
-    return f"{h.nature} {{{sp}}} {h.weight:.0%}"
+    return f"{h.nature} {{{sp}}} prior {h.weight:.0%}→post {h.posterior:.0%}"
 
 
 def _active_lines(a: analyze_mod.ActiveOut) -> list[str]:
@@ -382,6 +382,8 @@ def _active_lines(a: analyze_mod.ActiveOut) -> list[str]:
     if a.spread_source == "prior" and a.spread_hypotheses:
         hyps = " · ".join(_hyp_str(h) for h in a.spread_hypotheses)
         out.append(f"      hipótesis spread: {hyps}")
+        if a.spread_read:
+            out.append(f"      lectura: {a.spread_read}")
     return out
 
 

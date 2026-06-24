@@ -29,6 +29,7 @@ class MoveData:
     type: str
     category: str
     bp: int
+    priority: int = 0
 
 
 def to_id(name: str) -> str:
@@ -59,5 +60,9 @@ def move(name: str) -> MoveData:
     if raw is None:
         raise KeyError(f"movimiento desconocido en el dex: {name}")
     return MoveData(
-        name=raw["name"], type=raw["type"], category=raw["category"], bp=raw["bp"]
+        name=raw["name"],
+        type=raw["type"],
+        category=raw["category"],
+        bp=raw["bp"],
+        priority=raw.get("priority", 0),
     )

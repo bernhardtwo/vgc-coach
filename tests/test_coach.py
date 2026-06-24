@@ -80,6 +80,8 @@ def _sample_reports() -> list[TurnReport]:
                 mega=None,
                 spread_source="molde",
                 spread_hypotheses=[],
+                spread_trace=[],
+                spread_read=None,
                 fainted=False,
                 illusion=False,
             )

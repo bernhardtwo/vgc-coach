@@ -173,6 +173,36 @@ def test_hypotheses_and_provenance_travel_to_json(
     assert "weight" in whim["spread_hypotheses"][0]
 
 
+def test_posterior_travels_to_json_alongside_prior(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _usage_env(tmp_path, monkeypatch)
+    data = report_to_dict(_resolve_reports(parse(load(str(FIXTURES[0])))))
+    whim = next(a for t in data for a in t["actives"] if a["species"] == "Whimsicott")
+    h = whim["spread_hypotheses"][0]
+    assert "weight" in h and "posterior" in h  # 3c posterior rides next to 3b prior
+    assert "spread_trace" in whim and "spread_read" in whim
+
+
+@pytest.mark.node
+@pytest.mark.skipif(not _has_node, reason="sidecar Node no instalado")
+def test_evidence_shifts_rival_posterior_but_not_team(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _usage_env(tmp_path, monkeypatch)
+    replay = parse(load(str(FIXTURES[0])))
+    team = parse_team(_TEAM.read_text(encoding="utf-8"))
+    actives = [a for r in _resolve_reports(replay, team) for a in r.actives]
+    garchomp = next(a for a in actives if a.species == "Garchomp")
+    # (d) posteriors renormalize, and the replay evidence moved them off the prior
+    assert sum(h.posterior for h in garchomp.spread_hypotheses) == pytest.approx(1.0)
+    assert any(abs(h.posterior - h.weight) > 0.01 for h in garchomp.spread_hypotheses)
+    # (e) your team Pokémon has a fixed spread: no hypotheses, nothing to update
+    basc = next(a for a in actives if a.species == "Basculegion" and a.pos[:2] == "p1")
+    assert basc.spread_hypotheses == []
+    assert basc.spread_trace == []
+
+
 def _resolve_reports(replay, team=None):
     with DamageCalculator() as calc:
         return analyze(replay, calc, team)
