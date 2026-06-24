@@ -1,0 +1,19 @@
+{
+  "info": {"metagame": "gen9test", "cutoff": 1760, "number of battles": 1000},
+  "data": {
+    "Garchomp": {
+      "usage": 0.25,
+      "Abilities": {"roughskin": 800, "sandveil": 200},
+      "Items": {"choicescarf": 500, "lifeorb": 300, "": 200},
+      "Moves": {"earthquake": 900, "dragonclaw": 600, "protect": 300, "": 100},
+      "Spreads": {"Adamant:4/252/0/0/0/252": 600, "Jolly:4/252/0/0/0/252": 200, "other": 50}
+    },
+    "Whimsicott": {
+      "usage": 0.15,
+      "Abilities": {"prankster": 950, "infiltrator": 50},
+      "Items": {"focussash": 400, "covertcloak": 350},
+      "Moves": {"tailwind": 800, "moonblast": 500, "encore": 300},
+      "Spreads": {"Timid:2/0/0/32/0/32": 500, "Modest:4/0/0/252/0/252": 200}
+    }
+  }
+}

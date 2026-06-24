@@ -16,6 +16,7 @@ and the labels are carried up. The damage sidecar is reused for the whole run.
 
 from dataclasses import asdict, dataclass
 
+from coach import priors
 from coach.facts import damage, dex, speed, stats, types
 from coach.facts.teams import TeamMember
 from coach.parse import ParsedReplay, parse_actor
@@ -127,9 +128,10 @@ class _Resolved:
     final_stats: dict[str, int] | None
     item: str | None
     ability: str | None
-    stat_source: str  # "equipo" | "molde" | "desconocido"
+    stat_source: str  # "equipo" | "prior" | "molde" | "desconocido"
     ability_known: bool
     hp_known: bool
+    prior_source: str | None = None  # usage label when stat_source == "prior"
 
 
 class RevealBook:
@@ -299,16 +301,25 @@ def _resolve(
         species = dex.species(mon.species)
     except KeyError:
         species = None
+    # certainty order for the spread: team > usage prior > 32/32/2 mold
+    prior = None if member is not None else priors.get_prior(mon.base_species)
 
-    spread = stat_source = final_stats = None
+    prior_source = None
     if member is not None:
         spread, stat_source = member.spread, "equipo"
+    elif prior is not None and prior.spreads:
+        top = prior.spreads[0]
+        spread, stat_source = stats.Spread(sp=dict(top.sp), nature=top.nature), "prior"
+        prior_source = prior.source
     elif species is not None:
         spread, stat_source = stats.default_mold(species), "molde"
     else:
-        stat_source = "desconocido"
-    if species is not None and spread is not None:
-        final_stats = stats.compute_stats(species.base_stats, spread.sp, spread.nature)
+        spread, stat_source = None, "desconocido"
+    final_stats = (
+        stats.compute_stats(species.base_stats, spread.sp, spread.nature)
+        if species is not None and spread is not None
+        else None
+    )
 
     hp_known = stat_source == "equipo"
     if final_stats is not None and mon.hp and mon.hp.exact:
@@ -316,8 +327,10 @@ def _resolve(
         hp_known = True
 
     revealed_item = book.resolve(mon.player, mon.base_species, "item", turn)
-    item = (member.spread.item if member else None) or revealed_item
-    ability, ability_known = _resolve_ability(mon, member, book, turn, species)
+    team_item = member.spread.item if member is not None else None
+    prior_item = prior.item if prior is not None else None
+    item = revealed_item or team_item or prior_item  # revealed > team > prior
+    ability, ability_known = _resolve_ability(mon, member, book, turn, species, prior)
     return _Resolved(
         species,
         spread,
@@ -327,6 +340,7 @@ def _resolve(
         stat_source,
         ability_known,
         hp_known,
+        prior_source,
     )
 
 
@@ -336,14 +350,18 @@ def _resolve_ability(
     book: RevealBook,
     turn: int,
     species: dex.Species | None,
+    prior: priors.UsagePrior | None,
 ) -> tuple[str | None, bool]:
+    # order: forme-fixed > revealed > team > usage prior > dex default (assumed)
     if mon.species != mon.base_species and species is not None and species.abilities:
         return species.abilities[0], True  # forme/mega ability is fixed by the dex
-    if member is not None and member.spread.ability:
-        return member.spread.ability, True
     revealed = book.resolve(mon.player, mon.base_species, "ability", turn)
     if revealed:
         return revealed, True
+    if member is not None and member.spread.ability:
+        return member.spread.ability, True
+    if prior is not None and prior.ability:
+        return prior.ability, True
     if species is not None and species.abilities:
         return species.abilities[0], False  # assumed default
     return None, False
@@ -521,6 +539,8 @@ def _expected(
 def _src_note(r: _Resolved) -> str:
     if r.stat_source == "equipo":
         return "spread del equipo (conocido)"
+    if r.stat_source == "prior":
+        return f"set probable por {r.prior_source}"
     if r.stat_source == "molde":
         return "spread por molde 32/32/2 (asumido)"
     return "spread desconocido"

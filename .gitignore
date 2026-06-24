@@ -15,3 +15,8 @@ dist/
 
 # Node sidecar
 node/node_modules/
+
+# Usage stats: cache crudo (~20MB) y JSON destilado los genera el usuario
+# corriendo scripts/ingest_usage.py; no se commitean.
+data/cache/
+data/usage-regmb.json

@@ -51,7 +51,8 @@ _LEGEND = (
     "Notación (estos son los HECHOS; tradúcelos, no los recites): HP propio = "
     "actual/máx exacto; HP rival = % (su maxHP real es desconocido). 'esp' = daño "
     "calculado; 'obs' = daño del log. Stats de Champions: ·equipo = datos reales; "
-    "·molde = molde asumido. Si un ataque dice 'IDENTIDAD INCIERTA', no sabes quién "
+    "·prior = set más probable según usage (aproximado); ·molde = molde genérico "
+    "asumido. Si un ataque dice 'IDENTIDAD INCIERTA', no sabes quién "
     "lo ejecutó (posible Ilusión); no atribuyas el golpe al Pokémon mostrado."
 )
 
@@ -190,7 +191,7 @@ def _active(a: ActiveOut) -> str:
         out += f" {boosts}"
     if a.status:
         out += f" {a.status}"
-    if a.source in ("equipo", "molde"):
+    if a.source in ("equipo", "prior", "molde"):
         out += f" ·{a.source}"
     if a.illusion:
         out += " (Ilusión)"

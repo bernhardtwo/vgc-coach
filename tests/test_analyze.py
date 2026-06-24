@@ -1,3 +1,4 @@
+import json
 import shutil
 from pathlib import Path
 
@@ -8,12 +9,23 @@ from coach.facts.damage import DamageCalculator
 from coach.facts.teams import parse_team
 from coach.ingest import load
 from coach.parse import parse
+from coach.priors import distill
 
 _ROOT = Path(__file__).resolve().parents[1]
 _NODE_DIR = _ROOT / "node"
 FIXTURES = sorted((_ROOT / "data" / "replays").glob("replay-*.html"))
 _TEAM = _ROOT / "data" / "teams" / "replay-01-p1.txt"
+_CHAOS = _ROOT / "tests" / "fixtures" / "chaos-sample.json"
 _has_node = shutil.which("node") is not None and (_NODE_DIR / "node_modules").exists()
+
+
+def _usage_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the priors at a distilled fixture (hermetic, no committed usage)."""
+    chaos = json.loads(_CHAOS.read_text(encoding="utf-8"))
+    meta = {"source": "test", "month": "2026-05", "format": "gen9test", "note": "fix"}
+    path = tmp_path / "usage.json"
+    path.write_text(json.dumps(distill(chaos, meta)), encoding="utf-8")
+    monkeypatch.setenv("COACH_USAGE_PATH", str(path))
 
 
 def test_revealbook_applies_late_reveal_to_early_turn() -> None:
@@ -90,7 +102,8 @@ def test_contrast_uses_real_maxhp_when_known_else_labels_assumed() -> None:
 
 @pytest.mark.node
 @pytest.mark.skipif(not _has_node, reason="sidecar Node no instalado")
-def test_team_file_applies_real_data_over_mold() -> None:
+def test_team_file_applies_real_data_over_mold(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COACH_USAGE_PATH", "/no/such/usage.json")  # priors off
     replay = parse(load(str(FIXTURES[0])))
     team = parse_team(_TEAM.read_text(encoding="utf-8"))
     with DamageCalculator() as calc:
@@ -102,8 +115,42 @@ def test_team_file_applies_real_data_over_mold() -> None:
 
     # your Basculegion: team Adaptability (2x STAB) beats the mold's default
     assert aqua(teamed).expected.max_damage > aqua(mold).expected.max_damage
-    # your side is labelled known; the rival stays on the mold
-    turn1 = teamed[1]
-    by_pos = {act.pos: act for act in turn1.actives}
+    # your side is labelled known; with priors off the rival stays on the mold
+    by_pos = {act.pos: act for act in teamed[1].actives}
     assert by_pos["p1a"].source == "equipo"
     assert by_pos["p2b"].source == "molde"
+
+
+def test_prior_replaces_mold_for_rival_without_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _usage_env(tmp_path, monkeypatch)
+    reports = _resolve_reports(parse(load(str(FIXTURES[0]))))
+    whimsicott = next(
+        a for r in reports for a in r.actives if a.species == "Whimsicott"
+    )
+    assert whimsicott.source == "prior"  # usage prior, not 32/32/2 mold
+    assert whimsicott.ability == "prankster"  # from prior (never revealed in replay)
+
+
+def test_prior_does_not_override_reveal_or_team(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _usage_env(tmp_path, monkeypatch)
+    replay = parse(load(str(FIXTURES[0])))
+    team = parse_team(_TEAM.read_text(encoding="utf-8"))
+    reports = _resolve_reports(replay, team)
+    actives = [a for r in reports for a in r.actives]
+    # revealed item wins over the prior (Focus Sash from the log, not prior focussash)
+    whimsicott = next(a for a in actives if a.species == "Whimsicott")
+    assert whimsicott.item == "Focus Sash"
+    # team file wins over the prior on your own side
+    basculegion = next(
+        a for a in actives if a.species == "Basculegion" and a.pos.startswith("p1")
+    )
+    assert basculegion.source == "equipo"
+
+
+def _resolve_reports(replay, team=None):
+    with DamageCalculator() as calc:
+        return analyze(replay, calc, team)

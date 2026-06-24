@@ -362,7 +362,7 @@ def _active_line(a: analyze_mod.ActiveOut) -> str:
     line = "  ".join(parts)
     if rev:
         line += f"  [{', '.join(rev)}]"
-    if a.source in ("equipo", "molde"):
+    if a.source in ("equipo", "prior", "molde"):
         line += f"  ·{a.source}"
     if a.illusion:
         line += "  (Ilusión)"
