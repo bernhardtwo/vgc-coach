@@ -26,6 +26,14 @@ _DMG_BOOSTS = ("atk", "def", "spa", "spd", "spe")
 
 
 @dataclass
+class SpreadHypothesis:
+    nature: str
+    sp: dict[str, int]
+    weight: float  # renormalized among the kept hypotheses; sums to 1
+    source: str  # "prior" — what the chaos marginal proposed (3c will reweight)
+
+
+@dataclass
 class ActiveOut:
     pos: str
     species: str
@@ -33,11 +41,14 @@ class ActiveOut:
     boosts: dict[str, int]
     status: str | None
     item: str | None
+    item_source: str  # "revelado" | "equipo" | "prior" | "ninguno"
     ability: str | None
+    ability_source: str  # "revelado" | "equipo" | "prior" | "molde"
     mega: str | None
+    spread_source: str  # "equipo" | "prior" | "molde" | "desconocido"
+    spread_hypotheses: list[SpreadHypothesis]  # >1 only for a rival's open spread
     fainted: bool
     illusion: bool
-    source: str  # "equipo" | "molde" | "desconocido"
 
 
 @dataclass
@@ -121,17 +132,21 @@ class TurnReport:
 
 @dataclass
 class _Resolved:
-    """A Pokémon's resolved facts for a turn: stats, item, ability and labels."""
+    """A Pokémon's resolved facts for a turn, with PER-FIELD provenance: item,
+    ability and spread are sourced independently (a revealed item stands even when
+    the spread is a prior). The spread also carries its hypothesis space."""
 
     species: dex.Species | None
     spread: stats.Spread | None
     final_stats: dict[str, int] | None
     item: str | None
     ability: str | None
-    stat_source: str  # "equipo" | "prior" | "molde" | "desconocido"
-    ability_known: bool
+    item_source: str  # "revelado" | "equipo" | "prior" | "ninguno"
+    ability_source: str  # "revelado" | "equipo" | "prior" | "molde"
+    spread_source: str  # "equipo" | "prior" | "molde" | "desconocido"
     hp_known: bool
-    prior_source: str | None = None  # usage label when stat_source == "prior"
+    hypotheses: list[SpreadHypothesis]
+    prior_source: str | None = None  # usage label when a field came from the prior
 
 
 class RevealBook:
@@ -303,45 +318,75 @@ def _resolve(
         species = None
     # certainty order for the spread: team > usage prior > 32/32/2 mold
     prior = None if member is not None else priors.get_prior(mon.base_species)
+    prior_source = prior.source if prior is not None else None
 
-    prior_source = None
+    # spread: team > usage prior (top of its hypothesis space) > 32/32/2 mold
+    hypotheses: list[SpreadHypothesis] = []
     if member is not None:
-        spread, stat_source = member.spread, "equipo"
+        spread, spread_source = member.spread, "equipo"
     elif prior is not None and prior.spreads:
+        hypotheses = _hypotheses(prior)
         top = prior.spreads[0]
-        spread, stat_source = stats.Spread(sp=dict(top.sp), nature=top.nature), "prior"
-        prior_source = prior.source
+        spread, spread_source = (
+            stats.Spread(sp=dict(top.sp), nature=top.nature),
+            "prior",
+        )
     elif species is not None:
-        spread, stat_source = stats.default_mold(species), "molde"
+        spread, spread_source = stats.default_mold(species), "molde"
     else:
-        spread, stat_source = None, "desconocido"
+        spread, spread_source = None, "desconocido"
     final_stats = (
         stats.compute_stats(species.base_stats, spread.sp, spread.nature)
         if species is not None and spread is not None
         else None
     )
 
-    hp_known = stat_source == "equipo"
+    hp_known = spread_source == "equipo"
     if final_stats is not None and mon.hp and mon.hp.exact:
         final_stats["hp"] = mon.hp.max  # the log's exact HP wins over any spread
         hp_known = True
 
-    revealed_item = book.resolve(mon.player, mon.base_species, "item", turn)
-    team_item = member.spread.item if member is not None else None
-    prior_item = prior.item if prior is not None else None
-    item = revealed_item or team_item or prior_item  # revealed > team > prior
-    ability, ability_known = _resolve_ability(mon, member, book, turn, species, prior)
+    item, item_source = _resolve_item(mon, member, book, turn, prior)
+    ability, ability_source = _resolve_ability(mon, member, book, turn, species, prior)
     return _Resolved(
         species,
         spread,
         final_stats,
         item,
         ability,
-        stat_source,
-        ability_known,
+        item_source,
+        ability_source,
+        spread_source,
         hp_known,
+        hypotheses,
         prior_source,
     )
+
+
+def _hypotheses(prior: priors.UsagePrior) -> list[SpreadHypothesis]:
+    spreads = prior.spreads[:3]
+    total = sum(s.pct for s in spreads) or 1.0
+    return [
+        SpreadHypothesis(s.nature, dict(s.sp), round(s.pct / total, 3), "prior")
+        for s in spreads
+    ]
+
+
+def _resolve_item(
+    mon: Mon,
+    member: TeamMember | None,
+    book: RevealBook,
+    turn: int,
+    prior: priors.UsagePrior | None,
+) -> tuple[str | None, str]:
+    revealed = book.resolve(mon.player, mon.base_species, "item", turn)
+    if revealed:
+        return revealed, "revelado"
+    if member is not None and member.spread.item:
+        return member.spread.item, "equipo"
+    if prior is not None and prior.item:
+        return prior.item, "prior"
+    return None, "ninguno"
 
 
 def _resolve_ability(
@@ -351,20 +396,20 @@ def _resolve_ability(
     turn: int,
     species: dex.Species | None,
     prior: priors.UsagePrior | None,
-) -> tuple[str | None, bool]:
-    # order: forme-fixed > revealed > team > usage prior > dex default (assumed)
+) -> tuple[str | None, str]:
+    # order: forme-fixed (observed mega) > revealed > team > usage prior > default
     if mon.species != mon.base_species and species is not None and species.abilities:
-        return species.abilities[0], True  # forme/mega ability is fixed by the dex
+        return species.abilities[0], "revelado"  # the mega evolution was observed
     revealed = book.resolve(mon.player, mon.base_species, "ability", turn)
     if revealed:
-        return revealed, True
+        return revealed, "revelado"
     if member is not None and member.spread.ability:
-        return member.spread.ability, True
+        return member.spread.ability, "equipo"
     if prior is not None and prior.ability:
-        return prior.ability, True
+        return prior.ability, "prior"
     if species is not None and species.abilities:
-        return species.abilities[0], False  # assumed default
-    return None, False
+        return species.abilities[0], "molde"  # generic dex default (assumed)
+    return None, "molde"
 
 
 def _active_out(
@@ -385,11 +430,14 @@ def _active_out(
         boosts=dict(mon.boosts),
         status=mon.status,
         item=r.item,
+        item_source=r.item_source,
         ability=r.ability,
+        ability_source=r.ability_source,
         mega=mega,
+        spread_source=r.spread_source,
+        spread_hypotheses=r.hypotheses,
         fainted=mon.fainted,
         illusion=mon.illusion,
-        source=r.stat_source,
     )
 
 
@@ -424,11 +472,11 @@ def _speed_order(
             trick_room=ts.field.trick_room,
         )
         sv = speed.effective_speed(spec, field)
-        source = "del equipo" if r.stat_source == "equipo" else "molde 32/32/2"
+        note = f"spread {_spread_label(r.spread_source)}"
+        if r.spread_source == "prior":
+            note += " (hipótesis top)"
         entries.append(
-            SpeedEntry(
-                mon.pos, mon.species, sv.value, [*sv.assumptions, f"velocidad {source}"]
-            )
+            SpeedEntry(mon.pos, mon.species, sv.value, [*sv.assumptions, note])
         )
 
     known = [e for e in entries if e.speed is not None]
@@ -536,32 +584,40 @@ def _expected(
     return expected, _assumptions(mv, atk_r, def_r)
 
 
-def _src_note(r: _Resolved) -> str:
-    if r.stat_source == "equipo":
-        return "spread del equipo (conocido)"
-    if r.stat_source == "prior":
-        return f"set probable por {r.prior_source}"
-    if r.stat_source == "molde":
-        return "spread por molde 32/32/2 (asumido)"
-    return "spread desconocido"
+def _spread_label(source: str) -> str:
+    return {"equipo": "del equipo", "prior": "prior", "molde": "molde 32/32/2"}.get(
+        source, "desconocido"
+    )
+
+
+def _field_provenance(name: str, r: _Resolved) -> str:
+    spread = f"spread {_spread_label(r.spread_source)}"
+    if r.spread_source == "prior" and r.hypotheses:
+        spread += (
+            f" (top de {len(r.hypotheses)} hipótesis, "
+            f"peso {r.hypotheses[0].weight:.0%})"
+        )
+    fields = [spread, f"habilidad {r.ability_source}"]
+    if r.item:
+        fields.append(f"objeto {r.item_source}")
+    line = f"{name}: " + " · ".join(fields)
+    if [r.spread_source, r.ability_source, r.item_source].count("prior") >= 2:
+        line += " — combinación de marginales del usage, no un set real"
+    return line
 
 
 def _assumptions(mv: MoveEvent, atk_r: _Resolved, def_r: _Resolved) -> list[str]:
-    notes = [f"{mv.attacker}: {_src_note(atk_r)}", f"{mv.target}: {_src_note(def_r)}"]
+    notes = [
+        _field_provenance(mv.attacker, atk_r),
+        _field_provenance(mv.target, def_r),
+    ]
     if def_r.hp_known:
         notes.append("porcentajes contra el HP real del defensor")
     else:
         notes.append(
-            "maxHP del defensor por molde (asumido): esperado% va contra ese maxHP "
-            "y observado% contra el HP real (desconocido); no comparar directamente"
+            "maxHP del defensor estimado: esperado% y observado% usan denominadores "
+            "distintos; no los compares ingenuamente"
         )
-    assumed = [
-        who
-        for who, r in ((mv.attacker, atk_r), (mv.target, def_r))
-        if not r.ability_known
-    ]
-    if assumed:
-        notes.append("habilidad por defecto (asumida): " + ", ".join(assumed))
     return notes
 
 

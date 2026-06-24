@@ -325,7 +325,8 @@ def _render_turn(r: analyze_mod.TurnReport) -> str:
         lines.append("Lados: " + " | ".join(side_bits))
 
     lines.append("Activos:")
-    lines += [f"  {_active_line(a)}" for a in r.actives]
+    for a in r.actives:
+        lines += _active_lines(a)
 
     lines += _speed_lines(r)
     lines += _attack_lines(r.attacks)
@@ -347,26 +348,41 @@ def _boosts_str(boosts: dict[str, int]) -> str:
     return " ".join(f"{v:+d} {k}" for k, v in boosts.items() if v)
 
 
-def _active_line(a: analyze_mod.ActiveOut) -> str:
+_SRC_TAG = {"revelado": "rev", "equipo": "eq", "prior": "prior", "molde": "molde"}
+
+
+def _hyp_str(h: analyze_mod.SpreadHypothesis) -> str:
+    sp = ",".join(f"{k}{v}" for k, v in h.sp.items())
+    return f"{h.nature} {{{sp}}} {h.weight:.0%}"
+
+
+def _active_lines(a: analyze_mod.ActiveOut) -> list[str]:
     parts = [a.pos, a.species, _hp_str(a.hp)]
     if a.status:
         parts.append(a.status)
     boosts = _boosts_str(a.boosts)
     if boosts:
         parts.append(boosts)
-    rev = [
-        f"{label} {value}"
-        for label, value in (("objeto", a.item), ("hab", a.ability), ("mega", a.mega))
-        if value
-    ]
+    rev = []
+    if a.item:
+        rev.append(f"obj {a.item}·{_SRC_TAG.get(a.item_source, a.item_source)}")
+    if a.ability:
+        rev.append(
+            f"hab {a.ability}·{_SRC_TAG.get(a.ability_source, a.ability_source)}"
+        )
+    if a.mega:
+        rev.append(f"mega {a.mega}")
     line = "  ".join(parts)
     if rev:
         line += f"  [{', '.join(rev)}]"
-    if a.source in ("equipo", "prior", "molde"):
-        line += f"  ·{a.source}"
+    line += f"  spread·{a.spread_source}"
     if a.illusion:
         line += "  (Ilusión)"
-    return line
+    out = [f"  {line}"]
+    if a.spread_source == "prior" and a.spread_hypotheses:
+        hyps = " · ".join(_hyp_str(h) for h in a.spread_hypotheses)
+        out.append(f"      hipótesis spread: {hyps}")
+    return out
 
 
 def _speed_lines(r: analyze_mod.TurnReport) -> list[str]:

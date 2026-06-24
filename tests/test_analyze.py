@@ -117,23 +117,36 @@ def test_team_file_applies_real_data_over_mold(monkeypatch: pytest.MonkeyPatch) 
     assert aqua(teamed).expected.max_damage > aqua(mold).expected.max_damage
     # your side is labelled known; with priors off the rival stays on the mold
     by_pos = {act.pos: act for act in teamed[1].actives}
-    assert by_pos["p1a"].source == "equipo"
-    assert by_pos["p2b"].source == "molde"
+    assert by_pos["p1a"].spread_source == "equipo"
+    assert by_pos["p2b"].spread_source == "molde"
 
 
-def test_prior_replaces_mold_for_rival_without_data(
+def test_per_field_provenance_keeps_revealed_item_over_prior_spread(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _usage_env(tmp_path, monkeypatch)
     reports = _resolve_reports(parse(load(str(FIXTURES[0]))))
-    whimsicott = next(
-        a for r in reports for a in r.actives if a.species == "Whimsicott"
-    )
-    assert whimsicott.source == "prior"  # usage prior, not 32/32/2 mold
-    assert whimsicott.ability == "prankster"  # from prior (never revealed in replay)
+    whim = next(a for r in reports for a in r.actives if a.species == "Whimsicott")
+    # the bug 3b fixes: a revealed item is no longer collapsed under a prior spread
+    assert whim.item == "Focus Sash"
+    assert whim.item_source == "revelado"
+    assert whim.spread_source == "prior"
+    assert whim.ability == "prankster"
+    assert whim.ability_source == "prior"
 
 
-def test_prior_does_not_override_reveal_or_team(
+def test_hypothesis_space_has_weighted_spreads_summing_to_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _usage_env(tmp_path, monkeypatch)
+    reports = _resolve_reports(parse(load(str(FIXTURES[0]))))
+    whim = next(a for r in reports for a in r.actives if a.species == "Whimsicott")
+    assert 2 <= len(whim.spread_hypotheses) <= 3
+    assert abs(sum(h.weight for h in whim.spread_hypotheses) - 1.0) < 1e-6
+    assert whim.spread_hypotheses[0].source == "prior"
+
+
+def test_known_spread_generates_no_hypotheses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _usage_env(tmp_path, monkeypatch)
@@ -141,14 +154,23 @@ def test_prior_does_not_override_reveal_or_team(
     team = parse_team(_TEAM.read_text(encoding="utf-8"))
     reports = _resolve_reports(replay, team)
     actives = [a for r in reports for a in r.actives]
-    # revealed item wins over the prior (Focus Sash from the log, not prior focussash)
-    whimsicott = next(a for a in actives if a.species == "Whimsicott")
-    assert whimsicott.item == "Focus Sash"
-    # team file wins over the prior on your own side
-    basculegion = next(
-        a for a in actives if a.species == "Basculegion" and a.pos.startswith("p1")
-    )
-    assert basculegion.source == "equipo"
+    # team file fixes your side -> no hypothesis space
+    basc = next(a for a in actives if a.species == "Basculegion" and a.pos[:2] == "p1")
+    assert basc.spread_source == "equipo"
+    assert basc.spread_hypotheses == []
+
+
+def test_hypotheses_and_provenance_travel_to_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _usage_env(tmp_path, monkeypatch)
+    reports = _resolve_reports(parse(load(str(FIXTURES[0]))))
+    data = report_to_dict(reports)
+    whim = next(a for t in data for a in t["actives"] if a["species"] == "Whimsicott")
+    assert whim["item_source"] == "revelado"
+    assert whim["spread_source"] == "prior"
+    assert whim["spread_hypotheses"]
+    assert "weight" in whim["spread_hypotheses"][0]
 
 
 def _resolve_reports(replay, team=None):

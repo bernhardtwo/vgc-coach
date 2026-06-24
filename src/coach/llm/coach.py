@@ -24,7 +24,9 @@ SYSTEM = (
     "circunstancia.\n"
     "2. NO INVENTAR: ancla cada afirmación a un hecho del volcado. Está prohibido "
     "inventar cálculos, conteos de golpes (2HKO/3HKO), habilidades, objetos o daños "
-    "que no estén en los datos. Si un dato no aparece, no lo menciones.\n"
+    "que no estén en los datos. Si un dato no aparece, no lo menciones. El spread "
+    "del rival (·prior) es UNA de varias hipótesis con peso, no un hecho: no lo "
+    "afirmes con certeza; di 'probablemente' y, si ayuda, menciona la alternativa.\n"
     "3. ILUSIÓN: si un ataque trae 'identidad incierta', NO afirmes quién ejecutó "
     "el golpe. Descríbelo como 'daño inesperado, posiblemente una Ilusión "
     "(Zoroark)'; nunca nombres con certeza al Pokémon mostrado.\n"
@@ -50,9 +52,12 @@ SYSTEM = (
 _LEGEND = (
     "Notación (estos son los HECHOS; tradúcelos, no los recites): HP propio = "
     "actual/máx exacto; HP rival = % (su maxHP real es desconocido). 'esp' = daño "
-    "calculado; 'obs' = daño del log. Stats de Champions: ·equipo = datos reales; "
-    "·prior = set más probable según usage (aproximado); ·molde = molde genérico "
-    "asumido. Si un ataque dice 'IDENTIDAD INCIERTA', no sabes quién "
+    "calculado; 'obs' = daño del log. Procedencia POR CAMPO (objeto·, habilidad·, "
+    "spread·): revelado = visto en la partida; equipo = tu export; prior = marginal "
+    "de usage (aproximado); molde = genérico asumido. El spread·prior del rival es "
+    "SOLO la hipótesis top: las 'hipótesis spread' listan las alternativas con su "
+    "peso. Combinar marginales de usage no es un set real observado. Si un ataque "
+    "dice 'IDENTIDAD INCIERTA', no sabes quién "
     "lo ejecutó (posible Ilusión); no atribuyas el golpe al Pokémon mostrado."
 )
 
@@ -152,6 +157,11 @@ def _turn_block(r: TurnReport) -> list[str]:
     if sides:
         head += " | " + " ".join(sides)
     out = [head, "  activos: " + " | ".join(_active(a) for a in r.actives)]
+    out += [
+        _hyp_line(a)
+        for a in r.actives
+        if a.spread_source == "prior" and a.spread_hypotheses
+    ]
 
     ko = [
         f"{pid}:{','.join(r.sides[pid].fainted)}"
@@ -183,19 +193,32 @@ def _hp(hp: dict | None) -> str:
 
 def _active(a: ActiveOut) -> str:
     out = f"{a.pos} {a.species} {_hp(a.hp)}"
-    revealed = [v for v in (a.item, a.ability, a.mega) if v]
-    if revealed:
-        out += f"[{','.join(revealed)}]"
+    rev = []
+    if a.item:
+        rev.append(f"{a.item}·{a.item_source}")
+    if a.ability:
+        rev.append(f"{a.ability}·{a.ability_source}")
+    if a.mega:
+        rev.append(a.mega)
+    if rev:
+        out += f"[{','.join(rev)}]"
     boosts = ",".join(f"{v:+d}{k}" for k, v in a.boosts.items() if v)
     if boosts:
         out += f" {boosts}"
     if a.status:
         out += f" {a.status}"
-    if a.source in ("equipo", "prior", "molde"):
-        out += f" ·{a.source}"
+    out += f" spread·{a.spread_source}"
     if a.illusion:
         out += " (Ilusión)"
     return out
+
+
+def _hyp_line(a: ActiveOut) -> str:
+    hyps = " | ".join(
+        f"{h.nature} {{{','.join(f'{k}{v}' for k, v in h.sp.items())}}} {h.weight:.0%}"
+        for h in a.spread_hypotheses
+    )
+    return f"  hipótesis spread {a.pos} {a.species}: {hyps}"
 
 
 def _attack(a: AttackOut) -> str:
