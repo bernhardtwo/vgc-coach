@@ -32,6 +32,15 @@ estructurada vía `format` son opciones SOLO nativas. Un `OLLAMA_BASE_URL`
 terminado en `/v1` (el default documentado en ADR-0003) se normaliza al raíz, así
 que la config existente sigue funcionando.
 
+### 4. Reglas duras + few-shot; pensamiento desactivado
+El system prompt fija reglas duras en orden de prioridad (idioma español, no
+inventar, manejo de Ilusión, no recitar campos crudos, concisión) con un few-shot
+de un misplay bien escrito; la adherencia se apoya en eso, no en la cadena de
+pensamiento. Gemma 4 es un modelo "thinking": su razonamiento se descarta (leemos
+`content`) y solo añade latencia, así que se envía `think: false` por defecto. La
+incertidumbre de Ilusión viaja del state al volcado (`identity_uncertain`) para
+que el modelo no atribuya un golpe a un Pokémon disfrazado.
+
 ## Consecuencias
 - Reporte de una partida completa en una llamada; el detalle por turno (loop
   agéntico) es trabajo futuro si hiciera falta más profundidad.

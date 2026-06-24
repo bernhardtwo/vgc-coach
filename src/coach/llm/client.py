@@ -36,6 +36,7 @@ class OllamaClient:
         num_ctx: int = 32768,
         temperature: float = 0.2,
         timeout: float = 600,
+        think: bool = False,
     ) -> None:
         raw = base_url or os.environ.get("OLLAMA_BASE_URL", _DEFAULT_BASE_URL)
         self.base_url = _normalize(raw)
@@ -43,6 +44,10 @@ class OllamaClient:
         self.num_ctx = num_ctx
         self.temperature = temperature
         self.timeout = timeout
+        # Gemma 4 is a thinking model; the hidden reasoning is discarded (we read
+        # `content`) and only adds latency, so it is off by default. Adherence is
+        # enforced by the hard system rules, not the chain of thought.
+        self.think = think
 
     def complete(self, system: str, user: str, schema: dict) -> str:
         body = {
@@ -52,6 +57,7 @@ class OllamaClient:
                 {"role": "user", "content": user},
             ],
             "format": schema,
+            "think": self.think,
             "options": {"num_ctx": self.num_ctx, "temperature": self.temperature},
             "stream": False,
         }

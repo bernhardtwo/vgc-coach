@@ -91,6 +91,7 @@ class AttackOut:
     observed: ObservedDamage | None
     assumptions: list[str]
     outcome: str | None
+    identity_uncertain: bool = False  # a slot here was a revealed Illusion
 
 
 @dataclass
@@ -171,9 +172,10 @@ def analyze(
 ) -> list[TurnReport]:
     states = reconstruct(replay)
     book = _collect_reveals(replay)
+    illusion = _illusion_reveals(replay)
     owner = _detect_owner(states)
     team = team or {}
-    return [_turn_report(ts, calc, book, team, owner) for ts in states]
+    return [_turn_report(ts, calc, book, team, owner, illusion) for ts in states]
 
 
 def report_to_dict(reports: list[TurnReport]) -> list[dict]:
@@ -209,6 +211,18 @@ def _collect_reveals(replay: ParsedReplay) -> RevealBook:
     return book
 
 
+def _illusion_reveals(replay: ParsedReplay) -> dict[str, int]:
+    """Position -> turn at which a `replace` unmasked an Illusion there. Attacks by
+    (or against) that slot at or before the reveal turn have an uncertain identity."""
+    reveals: dict[str, int] = {}
+    for turn in replay.turns:
+        for ev in turn.events:
+            if ev.kind == "replace" and ev.args:
+                _, pos, _ = parse_actor(ev.args[0])
+                reveals[pos] = turn.number
+    return reveals
+
+
 def _from_effect(args: list[str]) -> tuple[str, str] | None:
     for a in args:
         if a.startswith("[from] item:"):
@@ -231,6 +245,7 @@ def _turn_report(
     book: RevealBook,
     team: dict[str, TeamMember],
     owner: str | None,
+    illusion: dict[str, int],
 ) -> TurnReport:
     sides = {
         p: SideOut(
@@ -259,7 +274,9 @@ def _turn_report(
         actives=actives,
         speed_order=_speed_order(ts, book, team, owner),
         attacks=[
-            a for mv in ts.moves if (a := _attack_out(mv, ts, calc, book, team, owner))
+            a
+            for mv in ts.moves
+            if (a := _attack_out(mv, ts, calc, book, team, owner, illusion))
         ],
         notes=list(ts.notes),
     )
@@ -408,6 +425,7 @@ def _attack_out(
     book: RevealBook,
     team: dict[str, TeamMember],
     owner: str | None,
+    illusion: dict[str, int],
 ) -> AttackOut | None:
     try:
         md = dex.move(mv.move)
@@ -425,6 +443,9 @@ def _attack_out(
         _resolve(mv.target_mon, ts.number, book, team, owner) if mv.target_mon else None
     )
     expected, assumptions = _expected(md, mv, ts, calc, atk_r, def_r)
+    uncertain, note = _identity(mv, ts.number, illusion)
+    if note:
+        assumptions = [*assumptions, note]
     return AttackOut(
         attacker_pos=mv.attacker_pos,
         attacker=mv.attacker,
@@ -437,7 +458,21 @@ def _attack_out(
         observed=_observed(mv),
         assumptions=assumptions,
         outcome=mv.outcome,
+        identity_uncertain=uncertain,
     )
+
+
+def _identity(
+    mv: MoveEvent, turn: int, illusion: dict[str, int]
+) -> tuple[bool, str | None]:
+    for pos, who in ((mv.attacker_pos, "atacante"), (mv.target_pos, "objetivo")):
+        reveal_turn = illusion.get(pos) if pos else None
+        if reveal_turn is not None and reveal_turn >= turn:
+            return True, (
+                f"identidad incierta del {who}: posible Ilusión (Zoroark), "
+                f"revelada en T{reveal_turn}"
+            )
+    return False, None
 
 
 def _type_out(md: dex.MoveData, def_r: _Resolved | None) -> TypeOut | None:

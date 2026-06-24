@@ -127,6 +127,22 @@ def test_schema_passed_to_client() -> None:
     assert {"key_moments", "misplays", "takeaways"} <= props.keys()
 
 
+def test_system_prompt_has_hard_rules_and_fewshot() -> None:
+    s = coach_mod.SYSTEM
+    for rule in ("IDIOMA", "NO INVENTAR", "ILUSIÓN", "NO RECITAR", "CONCISIÓN"):
+        assert rule in s
+    assert "español" in s
+    assert '"what_happened"' in s  # a worked misplay example (few-shot)
+    assert "Ilusión (Zoroark)" in s
+
+
+def test_prompt_marks_identity_uncertain_without_naming_attacker() -> None:
+    reports = _sample_reports()
+    reports[0].attacks[0].identity_uncertain = True
+    prompt = coach_mod.build_user_content(reports)
+    assert "IDENTIDAD INCIERTA" in prompt
+
+
 def test_ollama_base_url_normalizes_to_native() -> None:
     from coach.llm.client import OllamaClient
 

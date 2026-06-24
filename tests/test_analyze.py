@@ -31,6 +31,19 @@ def test_revealbook_prefers_reveal_at_or_before_turn() -> None:
     assert book.resolve("p2", "Garchomp", "item", 3) == "Roseli Berry"
 
 
+def test_identity_uncertain_flows_from_illusion_to_dump() -> None:
+    # replay-01: p2b is a Zoroark Illusion (shown as Garchomp, revealed T2).
+    replay = parse(load(str(FIXTURES[0])))
+    with DamageCalculator() as calc:
+        reports = analyze(replay, calc)
+    shadow_ball = next(a for a in reports[1].attacks if a.move == "Shadow Ball")
+    assert shadow_ball.identity_uncertain is True
+    assert any("Ilusión" in note for note in shadow_ball.assumptions)
+    # the real Garchomp's later attacks are not flagged
+    late = [a for r in reports if r.turn >= 3 for a in r.attacks]
+    assert late and not any(a.identity_uncertain for a in late)
+
+
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.name)
 def test_analyze_runs_without_crashing(path: Path) -> None:
     replay = parse(load(str(path)))

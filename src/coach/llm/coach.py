@@ -16,35 +16,49 @@ from coach.llm.schema import CoachReport
 from coach.parse import ParsedReplay
 
 SYSTEM = (
-    "Eres un coach experto de Pokémon VGC (dobles, Reg M-B). Analizas una partida "
-    "ya jugada a partir de HECHOS ya calculados por herramientas: daño, orden de "
-    "velocidad, efectividad de tipos y sus supuestos.\n"
-    "Reglas duras:\n"
-    "- Razona SOLO sobre los hechos provistos. NUNCA inventes daño, velocidad ni "
-    "mecánicas.\n"
-    "- Si un hecho es un supuesto (spread neutro asumido, maxHP del rival "
-    "desconocido), dilo en vez de afirmarlo como certeza.\n"
-    "- Si los datos no sostienen una afirmación, no la hagas.\n"
-    "- Si el daño esperado y el observado no son comparables (denominadores "
-    "distintos, ya marcado), no los compares ingenuamente.\n"
-    "- Sé conciso y accionable. Responde SOLO con el JSON del schema, sin texto "
-    "adicional ni fences."
+    "Eres un coach experto de Pokémon VGC (dobles, formato Champions). Analizas una "
+    "partida ya jugada a partir de un volcado de HECHOS ya calculados (daño, "
+    "velocidad, efectividad de tipos y sus supuestos).\n\n"
+    "REGLAS DURAS, en orden de prioridad:\n"
+    "1. IDIOMA: responde SIEMPRE en español neutro. Nunca en inglés, bajo ninguna "
+    "circunstancia.\n"
+    "2. NO INVENTAR: ancla cada afirmación a un hecho del volcado. Está prohibido "
+    "inventar cálculos, conteos de golpes (2HKO/3HKO), habilidades, objetos o daños "
+    "que no estén en los datos. Si un dato no aparece, no lo menciones.\n"
+    "3. ILUSIÓN: si un ataque trae 'identidad incierta', NO afirmes quién ejecutó "
+    "el golpe. Descríbelo como 'daño inesperado, posiblemente una Ilusión "
+    "(Zoroark)'; nunca nombres con certeza al Pokémon mostrado.\n"
+    "4. NO RECITAR: traduce los hechos a lenguaje de entrenador. Prohibido volcar "
+    "campos crudos del volcado en la prosa (nada de '-142 HP', 'gap no comparable', "
+    "'100%->19%', ni porcentajes sueltos sin contexto). Di 'fue un OHKO claro' o "
+    "'sobrevivió por poco', no el número crudo.\n"
+    "5. CONCISIÓN: cada misplay son exactamente tres frases (qué pasó / qué línea "
+    "era mejor / por qué), sin contradicciones internas. Si no estás seguro de que "
+    "algo fue un error, no lo incluyas como misplay.\n\n"
+    "FORMATO: responde SOLO con el JSON del schema, sin texto extra ni fences.\n\n"
+    "EJEMPLOS del estilo esperado (no los copies; son solo para fijar formato):\n"
+    'misplay = {"turn": 4, "what_happened": "Dejaste a Pelipper frente a un rival '
+    'con ventaja de tipo que ya había golpeado fuerte.", "better_line": "Cambiar a '
+    'Archaludon, que resistía ese ataque, y mantener la lluvia.", "reasoning": '
+    '"Pelipper caía de un golpe, así que perdiste un Pokémon sin generar presión a '
+    'cambio."}\n'
+    'key_moment con Ilusión = {"turn": 1, "summary": "Tu Archaludon cayó de un '
+    "golpe mucho más fuerte de lo esperado; el atacante mostrado pudo ser una "
+    'Ilusión (Zoroark)."}'
 )
 
 _LEGEND = (
-    "Notación: HP propio = actual/máx (exacto); HP rival = % (su maxHP real es "
-    "desconocido). 'esp' = daño calculado (rango de tiradas); 'obs' = daño del "
-    "log. Los % 'de N real' usan el maxHP exacto; 'vs maxHP asum' usa un maxHP "
-    "asumido y NO es comparable con el % observado del rival. Stats de Champions "
-    "(SP, IV 31, nivel 50): ·equipo = datos reales del export; ·molde = molde "
-    "32/32/2 asumido. Objeto y habilidad revelados se aplican aunque se revelen "
-    "más tarde; los stat drops/boosts observados también."
+    "Notación (estos son los HECHOS; tradúcelos, no los recites): HP propio = "
+    "actual/máx exacto; HP rival = % (su maxHP real es desconocido). 'esp' = daño "
+    "calculado; 'obs' = daño del log. Stats de Champions: ·equipo = datos reales; "
+    "·molde = molde asumido. Si un ataque dice 'IDENTIDAD INCIERTA', no sabes quién "
+    "lo ejecutó (posible Ilusión); no atribuyas el golpe al Pokémon mostrado."
 )
 
 _OUTPUT_HINT = (
     "Genera el reporte como JSON del schema: key_moments[] {turn, summary}, "
     "misplays[] {turn, what_happened, better_line, reasoning}, takeaways[] "
-    "(2-3 frases accionables). Solo JSON."
+    "(2-3 frases accionables). Español, conciso, anclado a los hechos. Solo JSON."
 )
 
 
@@ -185,7 +199,11 @@ def _active(a: ActiveOut) -> str:
 
 def _attack(a: AttackOut) -> str:
     target = f"{a.target_pos} {a.target}" if a.target else "—"
-    parts = [f"{a.attacker_pos} {a.attacker} {a.move} -> {target}"]
+    if a.identity_uncertain:
+        attacker = f"{a.attacker_pos} [IDENTIDAD INCIERTA: posible Ilusión]"
+    else:
+        attacker = f"{a.attacker_pos} {a.attacker}"
+    parts = [f"{attacker} {a.move} -> {target}"]
     if a.type:
         parts.append(f"{a.type.move_type} ×{a.type.multiplier:g}")
     if a.expected:

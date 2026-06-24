@@ -397,6 +397,8 @@ def _attack_lines(attacks: list[analyze_mod.AttackOut]) -> list[str]:
         head = f"  {a.attacker_pos} {a.attacker} · {a.move} → {target}"
         if a.outcome:
             head += f"  ({a.outcome})"
+        if a.identity_uncertain:
+            head += "  [identidad incierta: posible Ilusión]"
         lines.append(head)
         if a.type:
             notes = f"  {' '.join(a.type.notes)}" if a.type.notes else ""
