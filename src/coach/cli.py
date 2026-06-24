@@ -1,11 +1,12 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 
 from coach import analyze as analyze_mod
-from coach.facts import damage, dex, speed, types
+from coach.facts import damage, dex, speed, stats, teams, types
 from coach.ingest import load
 from coach.llm import coach as coach_mod
 from coach.llm.client import LLMError, OllamaClient
@@ -37,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
     analyze_p.add_argument(
         "--json", action="store_true", help="Emite el bundle como JSON."
     )
+    analyze_p.add_argument(
+        "--team",
+        help="Export de Showdown de tu equipo; fija tu lado con datos reales (SP).",
+    )
 
     review_p = sub.add_parser(
         "review",
@@ -48,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     review_p.add_argument(
         "--json", action="store_true", help="Emite el CoachReport como JSON."
     )
+    review_p.add_argument(
+        "--team",
+        help="Export de Showdown de tu equipo; fija tu lado con datos reales (SP).",
+    )
 
     calc_p = sub.add_parser(
         "calc", help="Bundle de hechos (daño, tipo, velocidad) de un matchup."
@@ -55,7 +64,6 @@ def main(argv: list[str] | None = None) -> int:
     calc_p.add_argument("attacker", help="Especie atacante, p. ej. Garchomp.")
     calc_p.add_argument("defender", help="Especie defensora.")
     calc_p.add_argument("move", help="Movimiento, p. ej. Earthquake.")
-    calc_p.add_argument("--level", type=int, default=50)
     calc_p.add_argument("--weather", choices=["rain", "sun", "sand", "snow"])
     calc_p.add_argument("--terrain", choices=["electric", "grassy", "psychic", "misty"])
     calc_p.add_argument("--atk-item")
@@ -64,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     calc_p.add_argument("--def-ability")
     calc_p.add_argument("--atk-nature")
     calc_p.add_argument("--def-nature")
-    calc_p.add_argument("--atk-evs", help='Spread, p. ej. "atk=252,spe=4".')
-    calc_p.add_argument("--def-evs", help='Spread, p. ej. "hp=252,def=252".')
+    calc_p.add_argument("--atk-evs", help='Stat Points, p. ej. "atk=32,spe=32".')
+    calc_p.add_argument("--def-evs", help='Stat Points, p. ej. "hp=32,spd=32".')
     calc_p.add_argument("--tailwind", action="store_true")
     calc_p.add_argument("--trick-room", action="store_true")
 
@@ -87,10 +95,17 @@ def _cmd_dump(replay: str) -> int:
     return 0
 
 
+def _load_team(path: str | None) -> dict | None:
+    if not path:
+        return None
+    return teams.parse_team(Path(path).read_text(encoding="utf-8"))
+
+
 def _cmd_analyze(args: argparse.Namespace) -> int:
     replay = parse(load(args.replay))
+    team = _load_team(args.team)
     with damage.DamageCalculator() as calc:
-        reports = analyze_mod.analyze(replay, calc)
+        reports = analyze_mod.analyze(replay, calc, team)
     if args.json:
         print(json.dumps(analyze_mod.report_to_dict(reports), ensure_ascii=False))
     else:
@@ -100,8 +115,9 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
 def _cmd_review(args: argparse.Namespace) -> int:
     replay = parse(load(args.replay))
+    team = _load_team(args.team)
     with damage.DamageCalculator() as calc:
-        reports = analyze_mod.analyze(replay, calc)
+        reports = analyze_mod.analyze(replay, calc, team)
     try:
         report = coach_mod.review(reports, OllamaClient(), replay)
     except (LLMError, ValidationError) as exc:
@@ -136,41 +152,47 @@ def _parse_evs(text: str | None) -> dict[str, int] | None:
     return out
 
 
+def _champions_pokemon(
+    species: str,
+    sp: dict | None,
+    nature: str | None,
+    item: str | None,
+    ability: str | None,
+) -> damage.Pokemon:
+    final = stats.compute_stats(dex.species(species).base_stats, sp or {}, nature)
+    return damage.Pokemon(species, item=item, ability=ability, stats=final)
+
+
 def _calc_damage_section(
-    args: argparse.Namespace, atk_evs: dict | None, def_evs: dict | None
+    args: argparse.Namespace, atk_sp: dict | None, def_sp: dict | None
 ) -> str:
-    attacker = damage.Pokemon(
-        args.attacker,
-        level=args.level,
-        item=args.atk_item,
-        ability=args.atk_ability,
-        nature=args.atk_nature,
-        evs=atk_evs,
-    )
-    defender = damage.Pokemon(
-        args.defender,
-        level=args.level,
-        item=args.def_item,
-        ability=args.def_ability,
-        nature=args.def_nature,
-        evs=def_evs,
-    )
+    head = f"Daño: {args.attacker} {args.move} vs. {args.defender}"
+    try:
+        attacker = _champions_pokemon(
+            args.attacker, atk_sp, args.atk_nature, args.atk_item, args.atk_ability
+        )
+        defender = _champions_pokemon(
+            args.defender, def_sp, args.def_nature, args.def_item, args.def_ability
+        )
+    except KeyError as exc:
+        return f"{head}\n  no disponible ({exc})"
     field = damage.Field(
         weather=args.weather.capitalize() if args.weather else None,
         terrain=args.terrain.capitalize() if args.terrain else None,
     )
-    head = f"Daño: {args.attacker} {args.move} vs. {args.defender}"
     try:
         facts = damage.calc(attacker, defender, args.move, field)
     except RuntimeError as exc:
         return f"{head}\n  no disponible ({exc})"
     if facts.max_damage == 0:
         return f"{head}\n  sin daño (inmune o movimiento sin daño)"
+    # the @smogon desc is omitted: with injected Champions stats it would show
+    # the EV spread (0 EV) instead of the real SP build.
     body = (
         f"  {facts.min_damage}-{facts.max_damage} "
         f"({facts.min_pct}%-{facts.max_pct}%)  ·  {facts.ko_text}"
     )
-    return f"{head}\n{body}\n  {facts.desc}" if facts.desc else f"{head}\n{body}"
+    return f"{head}\n{body}"
 
 
 def _calc_type_section(args: argparse.Namespace) -> str:
@@ -198,17 +220,15 @@ def _calc_speed_section(
     )
     a = speed.SpeedSpec(
         args.attacker,
-        level=args.level,
         nature=args.atk_nature,
-        spe_ev=(atk_evs or {}).get("spe"),
+        spe_sp=(atk_evs or {}).get("spe"),
         item=args.atk_item,
         ability=args.atk_ability,
     )
     b = speed.SpeedSpec(
         args.defender,
-        level=args.level,
         nature=args.def_nature,
-        spe_ev=(def_evs or {}).get("spe"),
+        spe_sp=(def_evs or {}).get("spe"),
         item=args.def_item,
         ability=args.def_ability,
     )
@@ -342,6 +362,8 @@ def _active_line(a: analyze_mod.ActiveOut) -> str:
     line = "  ".join(parts)
     if rev:
         line += f"  [{', '.join(rev)}]"
+    if a.source in ("equipo", "molde"):
+        line += f"  ·{a.source}"
     if a.illusion:
         line += "  (Ilusión)"
     return line

@@ -19,9 +19,26 @@ function buildPokemon(spec) {
   return new Pokemon(gen, species, clean(opts));
 }
 
+// Champions stats are computed on the Python side (1 SP = +1, IV 31, L50) and
+// pinned here directly. calculate() clones its inputs and clone() recomputes
+// stats from EV/IV, so the pin re-applies through every (re)clone. Boosts and
+// item/ability multipliers are still applied by @smogon/calc on top of these.
+function pinStats(pokemon, stats) {
+  if (!stats) return pokemon;
+  const apply = (p) => {
+    p.rawStats = { ...stats };
+    p.stats = { ...stats };
+    p.originalCurHP = stats.hp;
+    const inner = p.clone.bind(p);
+    p.clone = () => apply(inner());
+    return p;
+  };
+  return apply(pokemon);
+}
+
 function runCalc(req) {
-  const attacker = buildPokemon(req.attacker);
-  const defender = buildPokemon(req.defender);
+  const attacker = pinStats(buildPokemon(req.attacker), req.attackerStats);
+  const defender = pinStats(buildPokemon(req.defender), req.defenderStats);
   const result = calculate(
     gen,
     attacker,
@@ -29,12 +46,12 @@ function runCalc(req) {
     new Move(gen, req.move),
     new Field(clean(req.field)),
   );
-  // Pin the defender's real maxHP (exact-HP side) without inferring a spread:
-  // HP is absent from the damage formula, so this only fixes the %/KO
-  // denominator and leaves Def/SpD as the assumed neutral spread. Done on the
-  // post-calc clone because kochance()/desc()/maxHP() read it lazily.
-  const known = typeof req.defenderMaxHP === 'number' && req.defenderMaxHP > 0;
-  if (known) {
+  // Legacy HP-only pin: when full stats aren't given, fix just the %/KO
+  // denominator (HP is absent from the damage formula). Done post-calc because
+  // kochance()/desc()/maxHP() read it lazily.
+  const hpOnly =
+    !req.defenderStats && typeof req.defenderMaxHP === 'number' && req.defenderMaxHP > 0;
+  if (hpOnly) {
     result.defender.rawStats.hp = req.defenderMaxHP;
     result.defender.stats.hp = req.defenderMaxHP;
     result.defender.originalCurHP = req.defenderMaxHP;
@@ -47,7 +64,7 @@ function runCalc(req) {
     minPct: Math.round((min / maxHP) * 1000) / 10,
     maxPct: Math.round((max / maxHP) * 1000) / 10,
     defenderMaxHP: maxHP,
-    maxHPKnown: known,
+    maxHPKnown: !!req.defenderStats || hpOnly,
     desc: null,
     koText: null,
     koChance: null,

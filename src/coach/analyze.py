@@ -1,25 +1,27 @@
 """End-to-end per-turn fact bundle: parse -> state -> facts.
 
-For every turn it computes, reusing the existing fact layer, the speed order of
-the four actives, and for each damaging move the type effectiveness plus the
-computed damage range contrasted against the damage actually OBSERVED in the log.
-The observed-vs-expected gap is the most useful signal for the coach; it is only
-exposed here, not yet interpreted. Every assumption from speed.py/damage.py is
-carried up rather than buried.
+For every turn it computes, reusing the fact layer, the speed order of the four
+actives and, for each damaging move, the type effectiveness plus the computed
+damage range contrasted against the damage OBSERVED in the log. The
+observed-vs-expected gap is the most useful signal for the coach; it is exposed
+here, not interpreted.
 
-One long-lived damage sidecar is reused for the whole run (passed in by the
-caller). Unknown spreads are never invented: the damage calc runs with its
-neutral defaults and that assumption is stated on every attack.
+The expected damage is fed correct, complete inputs so it is not underestimated:
+final Champions stats (facts.stats), all revealed items/abilities applied
+retroactively (an item's identity is constant), state boosts/drops, and the real
+maxHP when the log gives it exactly. A Pokémon with no data uses the Champions
+32/32/2 mold, never "max in everything". Every input is labelled known vs assumed
+and the labels are carried up. The damage sidecar is reused for the whole run.
 """
 
 from dataclasses import asdict, dataclass
 
-from coach.facts import damage, dex, speed, types
-from coach.parse import ParsedReplay, Reveals
+from coach.facts import damage, dex, speed, stats, types
+from coach.facts.teams import TeamMember
+from coach.parse import ParsedReplay, parse_actor
 from coach.state import HP, Mon, MoveEvent, TurnState, reconstruct
 
 _DMG_BOOSTS = ("atk", "def", "spa", "spd", "spe")
-_SPREAD_NOTE = "EVs/naturaleza/IVs no revelados (Atk/Def/SpA/SpD: 0 EV, neutra, 31 IV)"
 
 
 @dataclass
@@ -34,6 +36,7 @@ class ActiveOut:
     mega: str | None
     fainted: bool
     illusion: bool
+    source: str  # "equipo" | "molde" | "desconocido"
 
 
 @dataclass
@@ -59,7 +62,7 @@ class ExpectedDamage:
     min_pct: float
     max_pct: float
     defender_max_hp: int  # denominator the percentages are taken against
-    max_hp_known: bool  # True: real maxHP; False: assumed neutral spread
+    max_hp_known: bool  # True: real maxHP; False: mold-assumed
     ko_text: str | None
     desc: str | None
 
@@ -114,15 +117,121 @@ class TurnReport:
     notes: list[str]
 
 
-def analyze(replay: ParsedReplay, calc: damage.DamageCalculator) -> list[TurnReport]:
-    return [_turn_report(ts, calc) for ts in reconstruct(replay)]
+@dataclass
+class _Resolved:
+    """A Pokémon's resolved facts for a turn: stats, item, ability and labels."""
+
+    species: dex.Species | None
+    spread: stats.Spread | None
+    final_stats: dict[str, int] | None
+    item: str | None
+    ability: str | None
+    stat_source: str  # "equipo" | "molde" | "desconocido"
+    ability_known: bool
+    hp_known: bool
+
+
+class RevealBook:
+    """Item/ability reveals collected over the whole replay, with turn stamps.
+
+    An item/ability identity is constant, so it applies to every turn. Resolution
+    prefers the latest reveal at or before the asked turn and back-fills with the
+    earliest later one — which keeps the Illusion case honest (a slot shown as the
+    same species but revealing different items keeps each turn's own reveal).
+    """
+
+    def __init__(self) -> None:
+        self._rows: dict[str, list[tuple[int, str, str]]] = {}
+
+    def add(self, turn: int, key: str, field: str, value: str) -> None:
+        if key and value:
+            self._rows.setdefault(key, []).append((turn, field, value))
+
+    def resolve(
+        self, player: str, base_species: str, field: str, turn: int
+    ) -> str | None:
+        rows = [
+            (t, v)
+            for (t, f, v) in self._rows.get(f"{player}: {base_species}", [])
+            if f == field
+        ]
+        if not rows:
+            return None
+        prior = [r for r in rows if r[0] <= turn]
+        chosen = (
+            max(prior, key=lambda r: r[0]) if prior else min(rows, key=lambda r: r[0])
+        )
+        return chosen[1]
+
+
+def analyze(
+    replay: ParsedReplay,
+    calc: damage.DamageCalculator,
+    team: dict[str, TeamMember] | None = None,
+) -> list[TurnReport]:
+    states = reconstruct(replay)
+    book = _collect_reveals(replay)
+    owner = _detect_owner(states)
+    team = team or {}
+    return [_turn_report(ts, calc, book, team, owner) for ts in states]
 
 
 def report_to_dict(reports: list[TurnReport]) -> list[dict]:
     return [asdict(r) for r in reports]
 
 
-def _turn_report(ts: TurnState, calc: damage.DamageCalculator) -> TurnReport:
+def _detect_owner(states: list[TurnState]) -> str | None:
+    """The player whose Pokémon show exact HP — i.e. whose replay this is."""
+    for ts in states:
+        for side in ts.sides.values():
+            for mon in side.active.values():
+                if mon.hp and mon.hp.exact:
+                    return mon.player
+    return None
+
+
+def _collect_reveals(replay: ParsedReplay) -> RevealBook:
+    book = RevealBook()
+    for turn in replay.turns:
+        for ev in turn.events:
+            if not ev.args:
+                continue
+            player, _, name = parse_actor(ev.args[0])
+            if ev.kind in ("-item", "-enditem") and len(ev.args) > 1:
+                book.add(turn.number, f"{player}: {name}", "item", ev.args[1])
+            elif ev.kind == "-ability" and len(ev.args) > 1:
+                book.add(turn.number, f"{player}: {name}", "ability", ev.args[1])
+            field_value = _from_effect(ev.args)
+            if field_value:
+                of = _of_actor(ev.args)
+                key = f"{of[0]}: {of[2]}" if of else f"{player}: {name}"
+                book.add(turn.number, key, field_value[0], field_value[1])
+    return book
+
+
+def _from_effect(args: list[str]) -> tuple[str, str] | None:
+    for a in args:
+        if a.startswith("[from] item:"):
+            return "item", a.split(":", 1)[1].strip()
+        if a.startswith("[from] ability:"):
+            return "ability", a.split(":", 1)[1].strip()
+    return None
+
+
+def _of_actor(args: list[str]) -> tuple[str, str, str] | None:
+    for a in args:
+        if a.startswith("[of] "):
+            return parse_actor(a[len("[of] ") :])
+    return None
+
+
+def _turn_report(
+    ts: TurnState,
+    calc: damage.DamageCalculator,
+    book: RevealBook,
+    team: dict[str, TeamMember],
+    owner: str | None,
+) -> TurnReport:
     sides = {
         p: SideOut(
             tailwind=s.tailwind,
@@ -134,7 +243,7 @@ def _turn_report(ts: TurnState, calc: damage.DamageCalculator) -> TurnReport:
         for p, s in ts.sides.items()
     }
     actives = [
-        _active_out(mon, ts.reveals)
+        _active_out(mon, ts.number, book, team, owner)
         for player in ("p1", "p2")
         for slot in ("a", "b")
         if (mon := ts.sides[player].active.get(slot)) is not None
@@ -148,75 +257,157 @@ def _turn_report(ts: TurnState, calc: damage.DamageCalculator) -> TurnReport:
         trick_room=ts.field.trick_room,
         sides=sides,
         actives=actives,
-        speed_order=_speed_order(ts),
-        attacks=[a for mv in ts.moves if (a := _attack_out(mv, ts, calc))],
+        speed_order=_speed_order(ts, book, team, owner),
+        attacks=[
+            a for mv in ts.moves if (a := _attack_out(mv, ts, calc, book, team, owner))
+        ],
         notes=list(ts.notes),
     )
-
-
-def _reveal(reveals: dict[str, Reveals], pos: str, base_species: str) -> Reveals | None:
-    return reveals.get(f"{pos[:2]}: {base_species}")
 
 
 def _hp_dict(hp: HP | None) -> dict | None:
     return asdict(hp) if hp is not None else None
 
 
-def _active_out(mon: Mon, reveals: dict[str, Reveals]) -> ActiveOut:
-    rev = _reveal(reveals, mon.pos, mon.base_species)
+def _resolve(
+    mon: Mon,
+    turn: int,
+    book: RevealBook,
+    team: dict[str, TeamMember],
+    owner: str | None,
+) -> _Resolved:
+    is_owner = owner is None or mon.player == owner
+    member = team.get(dex.to_id(mon.base_species)) if (team and is_owner) else None
+    try:
+        species = dex.species(mon.species)
+    except KeyError:
+        species = None
+
+    spread = stat_source = final_stats = None
+    if member is not None:
+        spread, stat_source = member.spread, "equipo"
+    elif species is not None:
+        spread, stat_source = stats.default_mold(species), "molde"
+    else:
+        stat_source = "desconocido"
+    if species is not None and spread is not None:
+        final_stats = stats.compute_stats(species.base_stats, spread.sp, spread.nature)
+
+    hp_known = stat_source == "equipo"
+    if final_stats is not None and mon.hp and mon.hp.exact:
+        final_stats["hp"] = mon.hp.max  # the log's exact HP wins over any spread
+        hp_known = True
+
+    revealed_item = book.resolve(mon.player, mon.base_species, "item", turn)
+    item = (member.spread.item if member else None) or revealed_item
+    ability, ability_known = _resolve_ability(mon, member, book, turn, species)
+    return _Resolved(
+        species,
+        spread,
+        final_stats,
+        item,
+        ability,
+        stat_source,
+        ability_known,
+        hp_known,
+    )
+
+
+def _resolve_ability(
+    mon: Mon,
+    member: TeamMember | None,
+    book: RevealBook,
+    turn: int,
+    species: dex.Species | None,
+) -> tuple[str | None, bool]:
+    if mon.species != mon.base_species and species is not None and species.abilities:
+        return species.abilities[0], True  # forme/mega ability is fixed by the dex
+    if member is not None and member.spread.ability:
+        return member.spread.ability, True
+    revealed = book.resolve(mon.player, mon.base_species, "ability", turn)
+    if revealed:
+        return revealed, True
+    if species is not None and species.abilities:
+        return species.abilities[0], False  # assumed default
+    return None, False
+
+
+def _active_out(
+    mon: Mon,
+    turn: int,
+    book: RevealBook,
+    team: dict[str, TeamMember],
+    owner: str | None,
+) -> ActiveOut:
+    r = _resolve(mon, turn, book, team, owner)
+    mega = (
+        mon.species if (mon.species != mon.base_species and not mon.illusion) else None
+    )
     return ActiveOut(
         pos=mon.pos,
         species=mon.species,
         hp=_hp_dict(mon.hp),
         boosts=dict(mon.boosts),
         status=mon.status,
-        item=rev.item if rev else None,
-        ability=rev.ability if rev else None,
-        mega=rev.mega if rev else None,
+        item=r.item,
+        ability=r.ability,
+        mega=mega,
         fainted=mon.fainted,
         illusion=mon.illusion,
+        source=r.stat_source,
     )
 
 
-def _speed_order(ts: TurnState) -> list[SpeedEntry]:
-    fld = speed.SpeedField(
-        weather=ts.field.weather,
-        terrain=ts.field.terrain,
-        trick_room=ts.field.trick_room,
-    )
+def _speed_order(
+    ts: TurnState,
+    book: RevealBook,
+    team: dict[str, TeamMember],
+    owner: str | None,
+) -> list[SpeedEntry]:
     entries: list[SpeedEntry] = []
     for mon in ts.board:
-        rev = _reveal(ts.reveals, mon.pos, mon.base_species)
-        side = ts.sides[mon.pos[:2]]
+        r = _resolve(mon, ts.number, book, team, owner)
+        if r.species is None or r.spread is None:
+            entries.append(
+                SpeedEntry(mon.pos, mon.species, None, ["especie desconocida"])
+            )
+            continue
+        side = ts.sides[mon.player]
         spec = speed.SpeedSpec(
             species=mon.species,
-            level=mon.level,
-            spe_ev=None,
-            item=rev.item if rev else None,
-            ability=rev.ability if rev else None,
+            spe_sp=r.spread.sp.get("spe", 0),
+            nature=r.spread.nature,
+            item=r.item,
+            ability=r.ability,
             boost=mon.boosts.get("spe", 0),
             status=mon.status,
         )
-        mon_field = speed.SpeedField(
-            weather=fld.weather,
-            terrain=fld.terrain,
+        field = speed.SpeedField(
+            weather=ts.field.weather,
+            terrain=ts.field.terrain,
             tailwind=side.tailwind,
-            trick_room=fld.trick_room,
+            trick_room=ts.field.trick_room,
         )
-        try:
-            sv = speed.effective_speed(spec, mon_field)
-            entries.append(SpeedEntry(mon.pos, mon.species, sv.value, sv.assumptions))
-        except KeyError as exc:
-            entries.append(SpeedEntry(mon.pos, mon.species, None, [str(exc)]))
+        sv = speed.effective_speed(spec, field)
+        source = "del equipo" if r.stat_source == "equipo" else "molde 32/32/2"
+        entries.append(
+            SpeedEntry(
+                mon.pos, mon.species, sv.value, [*sv.assumptions, f"velocidad {source}"]
+            )
+        )
 
     known = [e for e in entries if e.speed is not None]
     known.sort(key=lambda e: e.speed, reverse=not ts.field.trick_room)
-    unknown = [e for e in entries if e.speed is None]
-    return known + unknown
+    return known + [e for e in entries if e.speed is None]
 
 
 def _attack_out(
-    mv: MoveEvent, ts: TurnState, calc: damage.DamageCalculator
+    mv: MoveEvent,
+    ts: TurnState,
+    calc: damage.DamageCalculator,
+    book: RevealBook,
+    team: dict[str, TeamMember],
+    owner: str | None,
 ) -> AttackOut | None:
     try:
         md = dex.move(mv.move)
@@ -225,8 +416,15 @@ def _attack_out(
     if md.category == "Status":
         return None
 
-    type_out = _type_out(md, mv, ts)
-    expected, assumptions = _expected(md, mv, ts, calc)
+    atk_r = (
+        _resolve(mv.attacker_mon, ts.number, book, team, owner)
+        if mv.attacker_mon
+        else None
+    )
+    def_r = (
+        _resolve(mv.target_mon, ts.number, book, team, owner) if mv.target_mon else None
+    )
+    expected, assumptions = _expected(md, mv, ts, calc, atk_r, def_r)
     return AttackOut(
         attacker_pos=mv.attacker_pos,
         attacker=mv.attacker,
@@ -234,7 +432,7 @@ def _attack_out(
         category=md.category,
         target_pos=mv.target_pos,
         target=mv.target,
-        type=type_out,
+        type=_type_out(md, def_r),
         expected=expected,
         observed=_observed(mv),
         assumptions=assumptions,
@@ -242,34 +440,33 @@ def _attack_out(
     )
 
 
-def _type_out(md: dex.MoveData, mv: MoveEvent, ts: TurnState) -> TypeOut | None:
-    if mv.target_mon is None:
+def _type_out(md: dex.MoveData, def_r: _Resolved | None) -> TypeOut | None:
+    if def_r is None or def_r.species is None:
         return None
-    try:
-        sp = dex.species(mv.target_mon.species)
-    except KeyError:
-        return None
-    rev = _reveal(ts.reveals, mv.target_mon.pos, mv.target_mon.base_species)
     tf = types.effectiveness(
-        md.type, sp.types, defender_ability=rev.ability if rev else None
+        md.type, def_r.species.types, defender_ability=def_r.ability
     )
     return TypeOut(md.type, tf.multiplier, tf.label, tf.notes)
 
 
 def _expected(
-    md: dex.MoveData, mv: MoveEvent, ts: TurnState, calc: damage.DamageCalculator
+    md: dex.MoveData,
+    mv: MoveEvent,
+    ts: TurnState,
+    calc: damage.DamageCalculator,
+    atk_r: _Resolved | None,
+    def_r: _Resolved | None,
 ) -> tuple[ExpectedDamage | None, list[str]]:
-    if mv.attacker_mon is None or mv.target_mon is None:
+    if atk_r is None or def_r is None:
         return None, []
-    defender_player = mv.target_mon.pos[:2]
-    thp = mv.target_mon.hp
-    known_max = thp.max if (thp is not None and thp.exact) else None
+    if atk_r.final_stats is None or def_r.final_stats is None:
+        return None, ["especie fuera del dex: daño no calculado"]
     try:
         facts = calc.calc(
-            _to_pokemon(mv.attacker_mon, ts.reveals),
-            _to_pokemon(mv.target_mon, ts.reveals, max_hp=known_max),
+            _to_pokemon(mv.attacker_mon, atk_r),
+            _to_pokemon(mv.target_mon, def_r),
             mv.move,
-            _to_field(ts, defender_player),
+            _to_field(ts, mv.target_mon.pos[:2]),
         )
     except RuntimeError as exc:
         return None, [f"daño no disponible ({exc})"]
@@ -279,33 +476,37 @@ def _expected(
         min_pct=facts.min_pct,
         max_pct=facts.max_pct,
         defender_max_hp=facts.defender_max_hp,
-        max_hp_known=facts.max_hp_known,
+        max_hp_known=def_r.hp_known,
         ko_text=facts.ko_text,
         desc=facts.desc,
     )
-    return expected, _assumptions(mv, ts, known_max)
+    return expected, _assumptions(mv, atk_r, def_r)
 
 
-def _assumptions(mv: MoveEvent, ts: TurnState, known_max: int | None) -> list[str]:
-    notes = [_SPREAD_NOTE]
-    if known_max is not None:
-        notes.append(
-            f"HP del defensor: {known_max} real (Def/SpD aún asumidos); "
-            "porcentajes contra el HP real"
-        )
+def _src_note(r: _Resolved) -> str:
+    if r.stat_source == "equipo":
+        return "spread del equipo (conocido)"
+    if r.stat_source == "molde":
+        return "spread por molde 32/32/2 (asumido)"
+    return "spread desconocido"
+
+
+def _assumptions(mv: MoveEvent, atk_r: _Resolved, def_r: _Resolved) -> list[str]:
+    notes = [f"{mv.attacker}: {_src_note(atk_r)}", f"{mv.target}: {_src_note(def_r)}"]
+    if def_r.hp_known:
+        notes.append("porcentajes contra el HP real del defensor")
     else:
         notes.append(
-            "maxHP del defensor asumido: esperado% va contra maxHP asumido y "
-            "observado% contra el HP real (desconocido); no comparar directamente"
+            "maxHP del defensor por molde (asumido): esperado% va contra ese maxHP "
+            "y observado% contra el HP real (desconocido); no comparar directamente"
         )
-    unrevealed = [
+    assumed = [
         who
-        for who, mon in (("atacante", mv.attacker_mon), ("defensor", mv.target_mon))
-        if mon is not None
-        and not getattr(_reveal(ts.reveals, mon.pos, mon.base_species), "ability", None)
+        for who, r in ((mv.attacker, atk_r), (mv.target, def_r))
+        if not r.ability_known
     ]
-    if unrevealed:
-        notes.append("habilidad asumida (no revelada): " + ", ".join(unrevealed))
+    if assumed:
+        notes.append("habilidad por defecto (asumida): " + ", ".join(assumed))
     return notes
 
 
@@ -325,19 +526,16 @@ def _observed(mv: MoveEvent) -> ObservedDamage | None:
     )
 
 
-def _to_pokemon(
-    mon: Mon, reveals: dict[str, Reveals], max_hp: int | None = None
-) -> damage.Pokemon:
-    rev = _reveal(reveals, mon.pos, mon.base_species)
+def _to_pokemon(mon: Mon, r: _Resolved) -> damage.Pokemon:
     boosts = {k: v for k, v in mon.boosts.items() if k in _DMG_BOOSTS and v}
     return damage.Pokemon(
         species=mon.species,
         level=mon.level,
-        item=rev.item if rev else None,
-        ability=rev.ability if rev else None,
+        item=r.item,
+        ability=r.ability,
         boosts=boosts or None,
         status=mon.status,
-        max_hp=max_hp,
+        stats=r.final_stats,
     )
 
 

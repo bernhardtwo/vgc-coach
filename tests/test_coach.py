@@ -68,7 +68,17 @@ def _sample_reports() -> list[TurnReport]:
         sides={"p1": side, "p2": side},
         actives=[
             ActiveOut(
-                "p1b", "Archaludon", None, {}, None, None, None, None, False, False
+                "p1b",
+                "Archaludon",
+                None,
+                {},
+                None,
+                None,
+                None,
+                None,
+                False,
+                False,
+                "molde",
             )
         ],
         speed_order=[SpeedEntry("p2b", "Garchomp", 169, [])],

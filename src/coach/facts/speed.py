@@ -1,19 +1,17 @@
-"""Effective Speed and speed order on Gen 9 dex data (pure Python).
+"""Effective Speed and speed order on Champions mechanics (pure Python).
 
-Honest-assumptions policy: when a Speed spread is unknown the default is maximum
-investment (252 EV + boosting nature, 31 IV), configurable via SpeedAssumptions.
-Every result carries the list of assumptions it relied on, so the coach never
-states a false precision. Paradox abilities use the highest *base* stat as a
-proxy for the booster's target (the real spread is unknown).
+Stats follow Champions (facts.stats): IV 31, level 50, Stat Points instead of
+EVs. When a Speed spread is unknown the default is 32 SP (the cap); callers that
+know the build (team file) pass the real SP and nature. Every result carries the
+assumptions it relied on, so the coach never states a false precision. Paradox
+abilities use the highest *base* stat as a proxy for the booster's target.
 """
 
 from dataclasses import dataclass
 from math import floor
 
-from coach.facts import dex
+from coach.facts import dex, stats
 
-_PLUS_SPE = {"timid", "hasty", "jolly", "naive"}
-_MINUS_SPE = {"brave", "relaxed", "quiet", "sassy"}
 _WEATHER_ABILITY = {
     "swiftswim": "rain",
     "chlorophyll": "sun",
@@ -23,17 +21,11 @@ _WEATHER_ABILITY = {
 
 
 @dataclass
-class SpeedAssumptions:
-    max_investment: bool = True
-
-
-@dataclass
 class SpeedSpec:
     species: str
-    level: int = 50
+    level: int = 50  # Champions is always L50; kept for API symmetry, unused
     nature: str | None = None
-    spe_ev: int | None = None
-    spe_iv: int = 31
+    spe_sp: int | None = None
     item: str | None = None
     ability: str | None = None
     boost: int = 0
@@ -64,41 +56,30 @@ class SpeedComparison:
     assumptions: list[str]
 
 
-def effective_speed(
-    spec: SpeedSpec,
-    field: SpeedField | None = None,
-    assume: SpeedAssumptions | None = None,
-) -> SpeedValue:
+def effective_speed(spec: SpeedSpec, field: SpeedField | None = None) -> SpeedValue:
     field = field or SpeedField()
-    assume = assume or SpeedAssumptions()
     notes: list[str] = []
     base = dex.species(spec.species).base_stats["spe"]
 
-    ev = spec.spe_ev
-    if ev is None:
-        ev = 252 if assume.max_investment else 0
-        notes.append(f"supuesto: {ev} EV en Velocidad")
+    sp = spec.spe_sp
+    if sp is None:
+        sp = 32
+        notes.append("supuesto: 32 SP en Velocidad")
+    if spec.nature is None:
+        notes.append("supuesto: naturaleza neutra en Velocidad")
 
-    nature_mult = _nature_spe_mult(spec.nature)
-    if spec.nature is None and assume.max_investment:
-        nature_mult = 1.1
-        notes.append("supuesto: naturaleza +Velocidad")
-
-    stat = _calc_stat(base, spec.spe_iv, ev, spec.level, nature_mult)
+    stat = stats.stat_value(base, sp, spec.nature, "spe")
     stat = _apply_boost(stat, spec.boost)
     stat = _apply_modifiers(stat, spec, field, notes)
     return SpeedValue(value=stat, assumptions=notes)
 
 
 def outspeeds(
-    a: SpeedSpec,
-    b: SpeedSpec,
-    field: SpeedField | None = None,
-    assume: SpeedAssumptions | None = None,
+    a: SpeedSpec, b: SpeedSpec, field: SpeedField | None = None
 ) -> SpeedComparison:
     field = field or SpeedField()
-    av = effective_speed(a, field, assume)
-    bv = effective_speed(b, field, assume)
+    av = effective_speed(a, field)
+    bv = effective_speed(b, field)
 
     if av.value == bv.value:
         faster = "tie"
@@ -114,20 +95,6 @@ def outspeeds(
     return SpeedComparison(
         a=av, b=bv, faster=faster, trick_room=field.trick_room, assumptions=notes
     )
-
-
-def _nature_spe_mult(nature: str | None) -> float:
-    n = dex.to_id(nature) if nature else ""
-    if n in _PLUS_SPE:
-        return 1.1
-    if n in _MINUS_SPE:
-        return 0.9
-    return 1.0
-
-
-def _calc_stat(base: int, iv: int, ev: int, level: int, nature_mult: float) -> int:
-    inner = floor((2 * base + iv + ev // 4) * level / 100) + 5
-    return floor(inner * nature_mult)
 
 
 def _apply_boost(stat: int, boost: int) -> int:

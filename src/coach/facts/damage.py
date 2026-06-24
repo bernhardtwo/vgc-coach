@@ -29,6 +29,7 @@ class Pokemon:
     tera_type: str | None = None
     cur_hp: int | None = None
     max_hp: int | None = None  # known real maxHP; pins %/KO without inferring spread
+    stats: dict[str, int] | None = None  # final Champions stats; pins all stats
 
 
 @dataclass
@@ -124,6 +125,10 @@ class DamageCalculator:
         }
         if defender.max_hp is not None:
             request["defenderMaxHP"] = defender.max_hp
+        if attacker.stats is not None:
+            request["attackerStats"] = attacker.stats
+        if defender.stats is not None:
+            request["defenderStats"] = defender.stats
         proc.stdin.write(json.dumps(request) + "\n")
         proc.stdin.flush()
         line = proc.stdout.readline()

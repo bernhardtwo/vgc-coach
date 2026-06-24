@@ -69,6 +69,10 @@ class Mon:
     fainted: bool = False
     illusion: bool = False
 
+    @property
+    def player(self) -> str:
+        return self.pos[:2]
+
 
 @dataclass
 class SideState:

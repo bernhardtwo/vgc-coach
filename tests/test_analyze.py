@@ -3,16 +3,32 @@ from pathlib import Path
 
 import pytest
 
-from coach.analyze import analyze, report_to_dict
+from coach.analyze import RevealBook, analyze, report_to_dict
 from coach.facts.damage import DamageCalculator
+from coach.facts.teams import parse_team
 from coach.ingest import load
 from coach.parse import parse
 
-_NODE_DIR = Path(__file__).resolve().parents[1] / "node"
-FIXTURES = sorted(
-    (Path(__file__).resolve().parents[1] / "data" / "replays").glob("replay-*.html")
-)
+_ROOT = Path(__file__).resolve().parents[1]
+_NODE_DIR = _ROOT / "node"
+FIXTURES = sorted((_ROOT / "data" / "replays").glob("replay-*.html"))
+_TEAM = _ROOT / "data" / "teams" / "replay-01-p1.txt"
 _has_node = shutil.which("node") is not None and (_NODE_DIR / "node_modules").exists()
+
+
+def test_revealbook_applies_late_reveal_to_early_turn() -> None:
+    book = RevealBook()
+    book.add(5, "p2: Garchomp", "item", "Life Orb")  # revealed turn 5
+    assert book.resolve("p2", "Garchomp", "item", 1) == "Life Orb"  # used at turn 1
+
+
+def test_revealbook_prefers_reveal_at_or_before_turn() -> None:
+    book = RevealBook()
+    book.add(1, "p2: Garchomp", "item", "Life Orb")
+    book.add(3, "p2: Garchomp", "item", "Roseli Berry")
+    assert book.resolve("p2", "Garchomp", "item", 1) == "Life Orb"
+    assert book.resolve("p2", "Garchomp", "item", 2) == "Life Orb"
+    assert book.resolve("p2", "Garchomp", "item", 3) == "Roseli Berry"
 
 
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.name)
@@ -57,3 +73,24 @@ def test_contrast_uses_real_maxhp_when_known_else_labels_assumed() -> None:
         # real maxHP unknown: denominator labeled assumed, observed left as %
         assert a.expected.max_hp_known is False
         assert a.observed.vs_max_hp is None
+
+
+@pytest.mark.node
+@pytest.mark.skipif(not _has_node, reason="sidecar Node no instalado")
+def test_team_file_applies_real_data_over_mold() -> None:
+    replay = parse(load(str(FIXTURES[0])))
+    team = parse_team(_TEAM.read_text(encoding="utf-8"))
+    with DamageCalculator() as calc:
+        mold = analyze(replay, calc)
+        teamed = analyze(replay, calc, team)
+
+    def aqua(reports):
+        return next(a for r in reports for a in r.attacks if a.move == "Aqua Jet")
+
+    # your Basculegion: team Adaptability (2x STAB) beats the mold's default
+    assert aqua(teamed).expected.max_damage > aqua(mold).expected.max_damage
+    # your side is labelled known; the rival stays on the mold
+    turn1 = teamed[1]
+    by_pos = {act.pos: act for act in turn1.actives}
+    assert by_pos["p1a"].source == "equipo"
+    assert by_pos["p2b"].source == "molde"

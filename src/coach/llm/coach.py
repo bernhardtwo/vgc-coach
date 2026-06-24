@@ -35,9 +35,10 @@ _LEGEND = (
     "Notación: HP propio = actual/máx (exacto); HP rival = % (su maxHP real es "
     "desconocido). 'esp' = daño calculado (rango de tiradas); 'obs' = daño del "
     "log. Los % 'de N real' usan el maxHP exacto; 'vs maxHP asum' usa un maxHP "
-    "asumido y NO es comparable con el % observado del rival. El daño esperado "
-    "asume spread neutro (0 EV, naturaleza neutra) salvo objeto/habilidad "
-    "revelados; la velocidad asume máxima inversión donde no se reveló el spread."
+    "asumido y NO es comparable con el % observado del rival. Stats de Champions "
+    "(SP, IV 31, nivel 50): ·equipo = datos reales del export; ·molde = molde "
+    "32/32/2 asumido. Objeto y habilidad revelados se aplican aunque se revelen "
+    "más tarde; los stat drops/boosts observados también."
 )
 
 _OUTPUT_HINT = (
@@ -175,6 +176,8 @@ def _active(a: ActiveOut) -> str:
         out += f" {boosts}"
     if a.status:
         out += f" {a.status}"
+    if a.source in ("equipo", "molde"):
+        out += f" ·{a.source}"
     if a.illusion:
         out += " (Ilusión)"
     return out

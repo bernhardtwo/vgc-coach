@@ -44,6 +44,10 @@ velocidad, ataques con tipo/esperado/observado, notas), serializable a JSON
 una sola instancia del sidecar de daño para toda la corrida; si Node no está, el
 daño degrada a "no disponible" sin romper el resto.
 
+> Nota: el supuesto de "spread neutro" para el esperado fue refinado por
+> [ADR-0010](0010-mecanica-champions-stat-points.md) (stats de Champions por SP,
+> reveals retroactivos, `--team`, molde 32/32/2).
+
 ## Consecuencias
 - El bundle queda listo para los priors (Fase 3) y el coach LLM (Fase 4).
 - El contraste observado-vs-esperado es explícito pero crudo; interpretarlo (p.
