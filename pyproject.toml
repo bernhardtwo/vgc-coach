@@ -22,6 +22,7 @@ packages = ["src/coach"]
 dev = [
     "pytest>=8",
     "ruff>=0.6",
+    "pyyaml>=6",  # eval gold cases (YAML, for inline comments); not a coach runtime dep
 ]
 
 [tool.ruff]
@@ -30,8 +31,12 @@ src = ["src"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["coach", "eval"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # make the top-level eval/ harness importable in tests
 markers = [
     "node: requiere el sidecar Node de @smogon/calc (deselecciona con -m 'not node')",
     "ollama: requiere un Ollama real con el modelo (deselecciona con -m 'not ollama')",

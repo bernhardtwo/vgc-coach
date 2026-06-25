@@ -1,0 +1,17 @@
+# CASO DE EJEMPLO — PLACEHOLDER, NO contiene etiquetas reales.
+#
+# Bernardo: reemplaza la lista `misplays` con los errores REALES que cometiste en
+# este replay (uno por entrada, en el turno donde ocurre). Borra estos placeholders.
+#
+# IMPORTANTE: el harness asume que aquí están TODOS tus misplays reales del replay.
+# Un turno que no etiquetes cuenta como "sin misplay" para la precision, así que si
+# te olvidas uno, el coach que lo detecte saldrá penalizado como falso positivo.
+
+replay: data/replays/replay-01.html
+# team: data/teams/replay-01-p1.txt   # opcional: tu export de Showdown para fijar tu lado
+
+misplays:
+  - turn: 0
+    description: "PLACEHOLDER: describe el error real de este turno y borra esta línea"
+
+notes: "PLACEHOLDER: archivo de ejemplo; rellénalo a mano antes de correr el eval."
