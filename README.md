@@ -126,7 +126,7 @@ These are deliberate and tracked in the ADRs and spec.
 - The headline damage and speed numbers use the prior's top spread. The Bayesian posterior is computed, exposed in `--json`, and translated for the coach, but it does not drive the headline calc yet.
 - Damage facts cover the named target. Spread moves get the doubles 0.75 modifier, but per-target enumeration of a spread move is not done.
 - Illusion handling is partial. Attributions to a disguised slot are flagged as uncertain and excluded from the Bayesian evidence, but the Illusion is not fully resolved.
-- Local and CLI only. Quality and latency track your hardware, Gemma 4's thinking is turned off for speed, there is no web UI, and the labeled-misplay evaluation harness is not built yet.
+- Local and CLI only. Quality and latency track your hardware, Gemma 4's thinking is turned off for speed, and there is no web UI. The misplay-detection eval harness is built and unit-tested, but its gold set still ships a single example case to be filled with real hand-labeled misplays.
 
 ## Design decisions
 
