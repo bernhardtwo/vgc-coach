@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from scripts.ingest_usage import default_out, reg_label, usage_note
+
 from coach.priors import distill, get_prior, spread_to_sp
 
 _CHAOS = json.loads(
@@ -56,3 +58,43 @@ def test_absent_species_returns_none(tmp_path: Path) -> None:
 
 def test_missing_file_returns_none() -> None:
     assert get_prior("Garchomp", path="/no/such/usage.json") is None
+
+
+def test_move_pct_is_per_pokemon_not_per_slot() -> None:
+    g = distill(_CHAOS, _META)["species"]["garchomp"]
+    assert {m["name"]: m["pct"] for m in g["moves"]} == {
+        "earthquake": 90.0,
+        "dragonclaw": 60.0,
+        "protect": 30.0,
+    }
+
+
+def test_spreads_keep_runner_up_natures() -> None:
+    chaos = {
+        "data": {
+            "X": {
+                "Abilities": {"a": 100},
+                "Spreads": {
+                    "Adamant:32/32/2/0/0/0": 40,
+                    "Adamant:30/32/4/0/0/0": 30,
+                    "Adamant:28/32/6/0/0/0": 20,
+                    "Adamant:26/32/8/0/0/0": 6,
+                    "Jolly:0/32/2/0/0/32": 4,
+                },
+            }
+        }
+    }
+    x = distill(chaos, _META)["species"]["x"]
+    assert [s["nature"] for s in x["spreads"]] == ["Adamant"] * 3 + ["Jolly"]
+    assert {n["name"]: n["pct"] for n in x["natures"]} == {
+        "Adamant": 96.0,
+        "Jolly": 4.0,
+    }
+
+
+def test_bridge_note_names_both_regulations() -> None:
+    mc, md = "gen9championsvgc2026regmc", "gen9championsvgc2026regmd"
+    assert usage_note(mc, md) == "Reg M-C (puente, aproximado para M-D)"
+    assert usage_note(md, md) == "Reg M-D"
+    assert reg_label("gen9championsvgc2026regmcbo3") == "Reg M-C Bo3"
+    assert default_out(md).name == "usage-regmd.json"

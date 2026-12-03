@@ -14,12 +14,13 @@ maxHP when the log gives it exactly. A Pokémon with no data uses the Champions
 and the labels are carried up. The damage sidecar is reused for the whole run.
 """
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from coach import priors
-from coach.facts import damage, dex, speed, stats, types
+from coach.battlelog import base_species
+from coach.facts import damage, dex, movetype, speed, stats, types
 from coach.facts.teams import TeamMember
-from coach.parse import ParsedReplay, parse_actor
+from coach.parse import ParsedReplay, SheetEntry, parse_actor
 from coach.state import HP, Mon, MoveEvent, TurnState, reconstruct
 
 _DMG_BOOSTS = ("atk", "def", "spa", "spd", "spe")
@@ -42,9 +43,11 @@ class ActiveOut:
     boosts: dict[str, int]
     status: str | None
     item: str | None
-    item_source: str  # "revelado" | "equipo" | "prior" | "ninguno"
+    item_source: str  # "revelado" | "ots" | "equipo" | "prior" | "ninguno"
     ability: str | None
-    ability_source: str  # "revelado" | "equipo" | "prior" | "molde"
+    ability_source: str  # "revelado" | "ots" | "equipo" | "prior" | "molde"
+    nature: str | None
+    nature_source: str  # "ots" | "equipo" | "prior" | "molde" | "desconocido"
     mega: str | None
     spread_source: str  # "equipo" | "prior" | "molde" | "desconocido"
     spread_hypotheses: list[SpreadHypothesis]  # >1 only for a rival's open spread
@@ -52,6 +55,7 @@ class ActiveOut:
     spread_read: str | None  # 3c: coach-language conclusion (no weights/names)
     fainted: bool
     illusion: bool
+    ots_moves: list[str]  # full moveset when the team sheet is open
 
 
 @dataclass
@@ -80,6 +84,8 @@ class ExpectedDamage:
     max_hp_known: bool  # True: real maxHP; False: mold-assumed
     ko_text: str | None
     desc: str | None
+    # "aproximado: habilidad X no modelada", one per ability the calc ignores
+    approximate: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -126,6 +132,7 @@ class TurnReport:
     weather_raw: str | None
     terrain: str | None
     trick_room: bool
+    speed_trick_room: bool  # Trick Room when the turn's order was decided
     sides: dict[str, SideOut]
     actives: list[ActiveOut]
     speed_order: list[SpeedEntry]
@@ -144,11 +151,13 @@ class _Resolved:
     final_stats: dict[str, int] | None
     item: str | None
     ability: str | None
-    item_source: str  # "revelado" | "equipo" | "prior" | "ninguno"
-    ability_source: str  # "revelado" | "equipo" | "prior" | "molde"
+    item_source: str  # "revelado" | "ots" | "equipo" | "prior" | "ninguno"
+    ability_source: str  # "revelado" | "ots" | "equipo" | "prior" | "molde"
     spread_source: str  # "equipo" | "prior" | "molde" | "desconocido"
+    nature_source: str  # "ots" | "equipo" | "prior" | "molde" | "desconocido"
     hp_known: bool
     hypotheses: list[SpreadHypothesis]
+    sheet: SheetEntry | None = None
     prior_source: str | None = None  # usage label when a field came from the prior
 
 
@@ -163,10 +172,24 @@ class RevealBook:
 
     def __init__(self) -> None:
         self._rows: dict[str, list[tuple[int, str, str]]] = {}
+        self._sheets: dict[tuple[str, str], SheetEntry] = {}
+
+    def add_sheet(self, player: str, entry: SheetEntry) -> None:
+        self._sheets[player, dex.to_id(entry.species)] = entry
+
+    def sheet(self, player: str, species: str) -> SheetEntry | None:
+        return self._sheets.get((player, dex.to_id(species)))
 
     def add(self, turn: int, key: str, field: str, value: str) -> None:
         if key and value:
             self._rows.setdefault(key, []).append((turn, field, value))
+
+    def items(self, player: str, base_species: str) -> set[str]:
+        """Every item of that Pokémon the log or its sheet gave away."""
+        rows = self._rows.get(f"{player}: {base_species}", [])
+        sheet = self.sheet(player, base_species)
+        own = {sheet.item} if sheet and sheet.item else set()
+        return own | {v for _, f, v in rows if f == "item"}
 
     def resolve(
         self, player: str, base_species: str, field: str, turn: int
@@ -189,11 +212,12 @@ def analyze(
     replay: ParsedReplay,
     calc: damage.DamageCalculator,
     team: dict[str, TeamMember] | None = None,
+    owner: str | None = None,
 ) -> list[TurnReport]:
     states = reconstruct(replay)
     book = _collect_reveals(replay)
     illusion = _illusion_reveals(replay)
-    owner = _detect_owner(states)
+    owner = owner or _detect_owner(states)
     team = team or {}
     estimates = _bayesian_update(states, calc, book, team, owner, illusion)
     return [
@@ -217,6 +241,9 @@ def _detect_owner(states: list[TurnState]) -> str | None:
 
 def _collect_reveals(replay: ParsedReplay) -> RevealBook:
     book = RevealBook()
+    for player, entries in replay.sheets.items():
+        for entry in entries:
+            book.add_sheet(player, entry)
     for turn in replay.turns:
         for ev in turn.events:
             if not ev.args:
@@ -226,6 +253,10 @@ def _collect_reveals(replay: ParsedReplay) -> RevealBook:
                 book.add(turn.number, f"{player}: {name}", "item", ev.args[1])
             elif ev.kind == "-ability" and len(ev.args) > 1:
                 book.add(turn.number, f"{player}: {name}", "ability", ev.args[1])
+            elif ev.kind == "-mega" and len(ev.args) > 2:
+                # by species, not nickname; certain for the base forme before it too
+                key = f"{player}: {base_species(ev.args[1])}"
+                book.add(turn.number, key, "item", ev.args[2])
             field_value = _from_effect(ev.args)
             if field_value:
                 of = _of_actor(ev.args)
@@ -294,6 +325,7 @@ def _turn_report(
         weather_raw=ts.field.weather_raw,
         terrain=ts.field.terrain,
         trick_room=ts.field.trick_room,
+        speed_trick_room=ts.entry_field.trick_room,
         sides=sides,
         actives=actives,
         speed_order=_speed_order(ts, book, team, owner),
@@ -323,25 +355,35 @@ def _resolve(
         species = dex.species(mon.species)
     except KeyError:
         species = None
+    sheet = book.sheet(mon.player, mon.base_species)
     # certainty order for the spread: team > usage prior > 32/32/2 mold
-    prior = None if member is not None else priors.get_prior(mon.base_species)
+    prior = None
+    if member is None:
+        prior = priors.get_prior(
+            mon.base_species,
+            items=book.items(mon.player, mon.base_species),
+            forme=mon.species,
+        )
     prior_source = prior.source if prior is not None else None
 
     # spread: team > usage prior (top of its hypothesis space) > 32/32/2 mold
     hypotheses: list[SpreadHypothesis] = []
+    if member is None and prior is not None:
+        hypotheses = _hypotheses(prior, sheet.nature if sheet else None)
     if member is not None:
         spread, spread_source = member.spread, "equipo"
-    elif prior is not None and prior.spreads:
-        hypotheses = _hypotheses(prior)
-        top = prior.spreads[0]
-        spread, spread_source = (
-            stats.Spread(sp=dict(top.sp), nature=top.nature),
-            "prior",
-        )
+    elif hypotheses:
+        top = hypotheses[0]
+        spread = stats.Spread(sp=dict(top.sp), nature=top.nature)
+        spread_source = "prior"
     elif species is not None:
         spread, spread_source = stats.default_mold(species), "molde"
     else:
         spread, spread_source = None, "desconocido"
+    nature_source = spread_source
+    if sheet and sheet.nature and member is None and spread is not None:
+        # the sheet fixes the nature; the Stat Points stay an assumption
+        spread.nature, nature_source = sheet.nature, "ots"
     final_stats = (
         stats.compute_stats(species.base_stats, spread.sp, spread.nature)
         if species is not None and spread is not None
@@ -353,8 +395,10 @@ def _resolve(
         final_stats["hp"] = mon.hp.max  # the log's exact HP wins over any spread
         hp_known = True
 
-    item, item_source = _resolve_item(mon, member, book, turn, prior)
-    ability, ability_source = _resolve_ability(mon, member, book, turn, species, prior)
+    item, item_source = _resolve_item(mon, member, book, turn, prior, sheet)
+    ability, ability_source = _resolve_ability(
+        mon, member, book, turn, species, prior, sheet
+    )
     return _Resolved(
         species,
         spread,
@@ -364,14 +408,22 @@ def _resolve(
         item_source,
         ability_source,
         spread_source,
+        nature_source,
         hp_known,
         hypotheses,
+        sheet,
         prior_source,
     )
 
 
-def _hypotheses(prior: priors.UsagePrior) -> list[SpreadHypothesis]:
-    spreads = prior.spreads[:3]
+def _hypotheses(
+    prior: priors.UsagePrior, nature: str | None = None
+) -> list[SpreadHypothesis]:
+    spreads = [
+        s
+        for s in prior.spreads
+        if nature is None or dex.to_id(s.nature) == dex.to_id(nature)
+    ][:3]
     total = sum(s.pct for s in spreads) or 1.0
     return [
         SpreadHypothesis(s.nature, dict(s.sp), round(s.pct / total, 3), "prior")
@@ -385,10 +437,13 @@ def _resolve_item(
     book: RevealBook,
     turn: int,
     prior: priors.UsagePrior | None,
+    sheet: SheetEntry | None,
 ) -> tuple[str | None, str]:
     revealed = book.resolve(mon.player, mon.base_species, "item", turn)
     if revealed:
         return revealed, "revelado"
+    if sheet is not None and sheet.item:
+        return sheet.item, "ots"
     if member is not None and member.spread.item:
         return member.spread.item, "equipo"
     if prior is not None and prior.item:
@@ -403,13 +458,16 @@ def _resolve_ability(
     turn: int,
     species: dex.Species | None,
     prior: priors.UsagePrior | None,
+    sheet: SheetEntry | None,
 ) -> tuple[str | None, str]:
-    # order: forme-fixed (observed mega) > revealed > team > usage prior > default
+    # order: forme-fixed (observed mega) > revealed > sheet > team > prior > default
     if mon.species != mon.base_species and species is not None and species.abilities:
         return species.abilities[0], "revelado"  # the mega evolution was observed
     revealed = book.resolve(mon.player, mon.base_species, "ability", turn)
     if revealed:
         return revealed, "revelado"
+    if sheet is not None and sheet.ability:
+        return sheet.ability, "ots"
     if member is not None and member.spread.ability:
         return member.spread.ability, "equipo"
     if prior is not None and prior.ability:
@@ -442,6 +500,8 @@ def _active_out(
         item_source=r.item_source,
         ability=r.ability,
         ability_source=r.ability_source,
+        nature=r.spread.nature if r.spread else None,
+        nature_source=r.nature_source,
         mega=mega,
         spread_source=r.spread_source,
         spread_hypotheses=hyps,
@@ -449,6 +509,7 @@ def _active_out(
         spread_read=read,
         fainted=mon.fainted,
         illusion=mon.illusion,
+        ots_moves=list(r.sheet.moves) if r.sheet else [],
     )
 
 
@@ -482,7 +543,6 @@ def _speed_order(
                 SpeedEntry(mon.pos, mon.species, None, ["especie desconocida"])
             )
             continue
-        side = ts.sides[mon.player]
         spec = speed.SpeedSpec(
             species=mon.species,
             spe_sp=r.spread.sp.get("spe", 0),
@@ -493,10 +553,10 @@ def _speed_order(
             status=mon.status,
         )
         field = speed.SpeedField(
-            weather=ts.field.weather,
-            terrain=ts.field.terrain,
-            tailwind=side.tailwind,
-            trick_room=ts.field.trick_room,
+            weather=ts.entry_field.weather,
+            terrain=ts.entry_field.terrain,
+            tailwind=ts.entry_tailwind[mon.player],
+            trick_room=ts.entry_field.trick_room,
         )
         sv = speed.effective_speed(spec, field)
         note = f"spread {_spread_label(r.spread_source)}"
@@ -507,7 +567,7 @@ def _speed_order(
         )
 
     known = [e for e in entries if e.speed is not None]
-    known.sort(key=lambda e: e.speed, reverse=not ts.field.trick_room)
+    known.sort(key=lambda e: e.speed, reverse=not ts.entry_field.trick_room)
     return known + [e for e in entries if e.speed is None]
 
 
@@ -535,7 +595,7 @@ def _attack_out(
     def_r = (
         _resolve(mv.target_mon, ts.number, book, team, owner) if mv.target_mon else None
     )
-    expected, assumptions = _expected(md, mv, ts, calc, atk_r, def_r)
+    expected, assumptions = _expected(md, mv, calc, atk_r, def_r)
     uncertain, note = _identity(mv, ts.number, illusion)
     if note:
         assumptions = [*assumptions, note]
@@ -546,7 +606,7 @@ def _attack_out(
         category=md.category,
         target_pos=mv.target_pos,
         target=mv.target,
-        type=_type_out(md, def_r),
+        type=_type_out(mv, atk_r, def_r),
         expected=expected,
         observed=_observed(mv),
         assumptions=assumptions,
@@ -568,19 +628,48 @@ def _identity(
     return False, None
 
 
-def _type_out(md: dex.MoveData, def_r: _Resolved | None) -> TypeOut | None:
+def move_type_of(
+    move: str, mv: MoveEvent, atk: _Resolved | None, dfn: _Resolved | None = None
+) -> movetype.MoveType:
+    """The type of that move with the user and the field of that moment."""
+    mon = mv.attacker_mon
+    return movetype.move_type(
+        move,
+        species=mon.species if mon else mv.attacker,
+        types=atk.species.types if atk and atk.species else (),
+        ability=atk.ability if atk else None,
+        item=atk.item if atk else None,
+        weather=mv.weather,
+        terrain=mv.terrain,
+        electrified=bool(mon and mon.electrified),
+        others=(dfn.ability,) if dfn else (),
+    )
+
+
+def _type_out(
+    mv: MoveEvent, atk_r: _Resolved | None, def_r: _Resolved | None
+) -> TypeOut | None:
     if def_r is None or def_r.species is None:
         return None
+    mt = move_type_of(mv.move, mv, atk_r, def_r)
     tf = types.effectiveness(
-        md.type, def_r.species.types, defender_ability=def_r.ability
+        mt.type,
+        def_r.species.types,
+        defender_ability=def_r.ability,
+        move=mv.move,
     )
-    return TypeOut(md.type, tf.multiplier, tf.label, tf.notes)
+    notes = list(tf.notes)
+    if mt.reason:
+        source = ""
+        if atk_r and mt.reason == atk_r.ability:
+            source = f" ({atk_r.ability_source})"
+        notes.append(f"{mt.reason}{source} lo vuelve {mt.type}")
+    return TypeOut(mt.type, tf.multiplier, tf.label, notes)
 
 
 def _expected(
     md: dex.MoveData,
     mv: MoveEvent,
-    ts: TurnState,
     calc: damage.DamageCalculator,
     atk_r: _Resolved | None,
     def_r: _Resolved | None,
@@ -594,7 +683,8 @@ def _expected(
             _to_pokemon(mv.attacker_mon, atk_r),
             _to_pokemon(mv.target_mon, def_r),
             mv.move,
-            _to_field(ts, mv.target_mon.pos[:2]),
+            _to_field(mv, mv.target_mon.pos[:2]),
+            move_type_of(mv.move, mv, atk_r, def_r),
         )
     except RuntimeError as exc:
         return None, [f"daño no disponible ({exc})"]
@@ -607,6 +697,7 @@ def _expected(
         max_hp_known=def_r.hp_known,
         ko_text=facts.ko_text,
         desc=facts.desc,
+        approximate=facts.approximate,
     )
     return expected, _assumptions(mv, atk_r, def_r)
 
@@ -624,6 +715,8 @@ def _field_provenance(name: str, r: _Resolved) -> str:
             f" (top de {len(r.hypotheses)} hipótesis, "
             f"peso {r.hypotheses[0].weight:.0%})"
         )
+    if r.nature_source == "ots":
+        spread += f", naturaleza {r.spread.nature} ots"
     fields = [spread, f"habilidad {r.ability_source}"]
     if r.item:
         fields.append(f"objeto {r.item_source}")
@@ -677,18 +770,19 @@ def _to_pokemon(mon: Mon, r: _Resolved) -> damage.Pokemon:
     )
 
 
-def _to_field(ts: TurnState, defender_player: str) -> damage.Field:
-    side = ts.sides[defender_player]
-    screens: dict = {}
-    if side.reflect:
-        screens["isReflect"] = True
-    if side.light_screen:
-        screens["isLightScreen"] = True
-    if side.aurora_veil:
-        screens["isAuroraVeil"] = True
+_SCREENS = {
+    "reflect": "isReflect",
+    "light_screen": "isLightScreen",
+    "aurora_veil": "isAuroraVeil",
+}
+
+
+def _to_field(mv: MoveEvent, defender_player: str) -> damage.Field:
+    """The field when the move was used, not the one left at the end of the turn."""
+    screens = {_SCREENS[s]: True for s in mv.screens.get(defender_player, ())}
     return damage.Field(
-        weather=ts.field.weather.capitalize() if ts.field.weather else None,
-        terrain=ts.field.terrain.capitalize() if ts.field.terrain else None,
+        weather=mv.weather.capitalize() if mv.weather else None,
+        terrain=mv.terrain.capitalize() if mv.terrain else None,
         game_type="Doubles",
         defender_side=screens or None,
     )
@@ -811,7 +905,8 @@ def _damage_evidence(
         dfn = _resolve(mv.target_mon, ts.number, book, team, owner)
         observed = mv.from_hp.cur - mv.to_hp.cur
         fainted = mv.to_hp.fainted
-        field = _to_field(ts, mv.target_mon.pos[:2])
+        field = _to_field(mv, mv.target_mon.pos[:2])
+        kind = move_type_of(mv.move, mv, atk, dfn)
 
         sp = dex.to_id(mv.target_mon.base_species)  # rival bulk vs your known attacker
         if (
@@ -831,6 +926,7 @@ def _damage_evidence(
                         defender,
                         mv.move,
                         field,
+                        kind,
                         observed,
                         fainted,
                         pct=True,
@@ -858,6 +954,7 @@ def _damage_evidence(
                         defender,
                         mv.move,
                         field,
+                        kind,
                         observed,
                         fainted,
                         pct=False,
@@ -869,12 +966,14 @@ def _damage_evidence(
 
 
 def _calc_likelihood(
-    calc, attacker, defender, move, field, observed, fainted, pct
+    calc, attacker, defender, move, field, move_type, observed, fainted, pct
 ) -> float:
     try:
-        facts = calc.calc(attacker, defender, move, field)
+        facts = calc.calc(attacker, defender, move, field, move_type)
     except RuntimeError:
         return 1.0  # sidecar unavailable: contributes nothing
+    if facts.unmodeled:
+        return 1.0  # a range known to be approximate is not evidence
     lo, hi = (
         (facts.min_pct, facts.max_pct) if pct else (facts.min_damage, facts.max_damage)
     )
@@ -900,18 +999,20 @@ def _speed_evidence(ts, book, team, owner, illusion, priors_by_sp, evidence) -> 
             rival_moves.append((idx, prio, mv.attacker_mon, r, sp))
 
     for yi, yp, ymon, yr in your_moves:
-        your_speed = _speed_value(ymon, yr.spread, yr, ts)
         for ri, rp, rmon, rr, sp in rival_moves:
             if yp != rp:
                 continue  # priority, not speed, decides this order
+            # the order between both was decided when the first of them moved
+            at = ts.moves[min(yi, ri)]
+            your_speed = _speed_value(ymon, yr.spread, yr, at)
             liks = [
                 _speed_likelihood(
                     your_speed,
                     _speed_value(
-                        rmon, stats.Spread(sp=hyp.sp, nature=hyp.nature), rr, ts
+                        rmon, stats.Spread(sp=hyp.sp, nature=hyp.nature), rr, at
                     ),
                     yi < ri,
-                    ts.field.trick_room,
+                    at.trick_room,
                 )
                 for hyp in priors_by_sp[sp]
             ]
@@ -923,7 +1024,7 @@ def _speed_evidence(ts, book, team, owner, illusion, priors_by_sp, evidence) -> 
             )
 
 
-def _speed_value(mon: Mon, spread: stats.Spread, r: _Resolved, ts: TurnState) -> int:
+def _speed_value(mon: Mon, spread: stats.Spread, r: _Resolved, at: MoveEvent) -> int:
     spec = speed.SpeedSpec(
         species=mon.species,
         spe_sp=spread.sp.get("spe", 0),
@@ -934,10 +1035,10 @@ def _speed_value(mon: Mon, spread: stats.Spread, r: _Resolved, ts: TurnState) ->
         status=mon.status,
     )
     field = speed.SpeedField(
-        weather=ts.field.weather,
-        terrain=ts.field.terrain,
-        tailwind=ts.sides[mon.player].tailwind,
-        trick_room=ts.field.trick_room,
+        weather=at.weather,
+        terrain=at.terrain,
+        tailwind=at.tailwind[mon.player],
+        trick_room=at.trick_room,
     )
     return speed.effective_speed(spec, field).value
 

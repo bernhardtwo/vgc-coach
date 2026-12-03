@@ -87,3 +87,11 @@ def test_illusion_marks_slot_without_guessing() -> None:
     assert mon.species == "Zoroark-Hisui"
     assert mon.illusion is True
     assert any("Ilusión" in n for n in turn1.notes)
+
+
+def test_a_mega_that_switches_back_in_keeps_its_base_species() -> None:
+    ts = reconstruct(
+        parse("|start\n|switch|p2a: Latios|Latios-Mega, L50, M|100/100\n|turn|1\n")
+    )
+    mon = ts[0].sides["p2"].active["a"]
+    assert (mon.species, mon.base_species) == ("Latios-Mega", "Latios")

@@ -1,0 +1,127 @@
+{
+ "version": 1,
+ "id": "battle-gen9championsvgc2026regmd-1000000002",
+ "date": "2026-12-02T23:12:06.000Z",
+ "format": "gen9championsvgc2026regmd",
+ "formatName": "[Gen 9 Champions] VGC 2026 Reg M-D",
+ "mySide": "p1",
+ "me": {
+  "name": "bernhardtwo",
+  "rating": {
+   "before": 1040,
+   "after": 1025
+  }
+ },
+ "rival": {
+  "name": "rival2",
+  "rating": {
+   "before": 1200,
+   "after": 1230
+  }
+ },
+ "result": "loss",
+ "forfeit": false,
+ "turns": 10,
+ "ots": false,
+ "myTeam": {
+  "source": "poke",
+  "sets": [
+   {
+    "species": "Latias"
+   },
+   {
+    "species": "Sinistcha"
+   },
+   {
+    "species": "Incineroar"
+   },
+   {
+    "species": "Heatran"
+   },
+   {
+    "species": "Archaludon"
+   },
+   {
+    "species": "Ceruledge"
+   }
+  ]
+ },
+ "myFour": [
+  "Incineroar",
+  "Heatran",
+  "Latias",
+  "Sinistcha"
+ ],
+ "rivalFour": [
+  "Latios",
+  "Indeedee-F",
+  "Sneasler",
+  "Heatran"
+ ],
+ "rivalSix": [
+  "Latios",
+  "Indeedee-F",
+  "Sneasler",
+  "Heatran",
+  "Virizion",
+  "Hatterene"
+ ],
+ "rivalSets": [
+  {
+   "species": "Latios",
+   "brought": true,
+   "ots": false,
+   "moves": [
+    "Draco Meteor",
+    "Tailwind",
+    "Luster Purge"
+   ],
+   "item": "Latiosite",
+   "ability": null,
+   "nature": null
+  },
+  {
+   "species": "Indeedee-F",
+   "brought": true,
+   "ots": false,
+   "moves": [
+    "Helping Hand",
+    "Protect",
+    "Psychic"
+   ],
+   "item": "Sitrus Berry",
+   "ability": "Psychic Surge",
+   "nature": null
+  },
+  {
+   "species": "Sneasler",
+   "brought": true,
+   "ots": false,
+   "moves": [
+    "Fake Out",
+    "Dire Claw",
+    "Close Combat"
+   ],
+   "item": "Psychic Seed",
+   "ability": null,
+   "nature": null
+  },
+  {
+   "species": "Heatran",
+   "brought": true,
+   "ots": false,
+   "moves": [
+    "Flash Cannon",
+    "Protect"
+   ],
+   "item": "Leftovers",
+   "ability": null,
+   "nature": null
+  }
+ ],
+ "request": {
+  "preview": null,
+  "last": null
+ },
+ "log": "|init|battle\n|title|bernhardtwo vs. rival2\n|j|☆bernhardtwo\n\n|j|☆rival2\n|t:|1796253126\n|gametype|doubles\n|player|p1|bernhardtwo|101|1040\n|player|p2|rival2|1|1200\n|gen|9\n|tier|[Gen 9 Champions] VGC 2026 Reg M-D\n|rated|\n|rule|Species Clause: Limit one of each Pokemon\n|rule|Item Clause: Limit 1 of each item\n|clearpoke\n|poke|p1|Latias, L50, F, shiny|\n|poke|p1|Sinistcha, L50|\n|poke|p1|Incineroar, L50, F|\n|poke|p1|Heatran, L50, M|\n|poke|p1|Archaludon, L50, M|\n|poke|p1|Ceruledge, L50, M|\n|poke|p2|Latios, L50, M|\n|poke|p2|Indeedee-F, L50, F|\n|poke|p2|Sneasler, L50, M|\n|poke|p2|Heatran, L50, M|\n|poke|p2|Virizion, L50|\n|poke|p2|Hatterene, L50, F|\n|teampreview|4\n|uhtml|otsrequest|<button name=\"send\" value=\"/acceptopenteamsheets\" class=\"button\" style=\"margin-right: 10px;\"><strong>Accept Open Team Sheets</strong></button><button name=\"send\" value=\"/rejectopenteamsheets\" class=\"button\" style=\"margin-top: 10px\"><strong>Deny Open Team Sheets</strong></button>\n|inactive|Battle timer is ON: inactive players will automatically lose when time's up. (requested by rival2)\n|inactive|Time left: 90 sec this turn | 420 sec total | 90 sec grace\nrival2 has agreed to open team sheets.\n|inactive|bernhardtwo has 60 seconds left.\n|\n|t:|1796253163\n|teamsize|p1|4\n|teamsize|p2|4\n|start\n|uhtmlchange|otsrequest|\n|switch|p1a: Latias|Latias, L50, F, shiny|175/175\n|switch|p1b: Sinistcha|Sinistcha, L50|178/178\n|switch|p2a: Sneasler|Sneasler, L50, M|100/100\n|switch|p2b: Latios|Latios, L50, M|100/100\n|turn|1\n|inactive|Time left: 55 sec this turn | 420 sec total\n|inactive|bernhardtwo has 30 seconds left.\n|\n|t:|1796253195\n|detailschange|p2b: Latios|Latios-Mega, L50, M\n|-mega|p2b: Latios|Latios|Latiosite\n|detailschange|p1a: Latias|Latias-Mega, L50, F, shiny\n|-mega|p1a: Latias|Latias|Latiasite\n|move|p2a: Sneasler|Fake Out|p1a: Latias\n|-damage|p1a: Latias|148/175\n|move|p1b: Sinistcha|Rage Powder|p1b: Sinistcha\n|-singleturn|p1b: Sinistcha|move: Rage Powder\n|move|p2b: Latios|Draco Meteor|p1b: Sinistcha\n|-damage|p1b: Sinistcha|34/178\n|-unboost|p2b: Latios|spa|2\n|-enditem|p1b: Sinistcha|Sitrus Berry|[eat]\n|-heal|p1b: Sinistcha|78/178|[from] item: Sitrus Berry\n|cant|p1a: Latias|flinch\n|\n|upkeep\n|turn|2\n|inactive|Time left: 55 sec this turn | 390 sec total\n|\n|t:|1796253210\n|move|p1b: Sinistcha|Rage Powder|p1b: Sinistcha\n|-singleturn|p1b: Sinistcha|move: Rage Powder\n|move|p2b: Latios|Draco Meteor|p1b: Sinistcha\n|-damage|p1b: Sinistcha|0 fnt\n|-unboost|p2b: Latios|spa|2\n|faint|p1b: Sinistcha\n|move|p2a: Sneasler|Dire Claw|p1a: Latias\n|-damage|p1a: Latias|76/175\n|move|p1a: Latias|Dragon Dance|p1a: Latias\n|-boost|p1a: Latias|atk|1\n|-boost|p1a: Latias|spe|1\n|\n|upkeep\n|inactive|Time left: 55 sec this turn | 375 sec total\n|\n|t:|1796253223\n|switch|p1b: Incineroar|Incineroar, L50, F|202/202\n|-ability|p1b: Incineroar|Intimidate|boost\n|-unboost|p2a: Sneasler|atk|1\n|-unboost|p2b: Latios|atk|1\n|turn|3\n|inactive|Time left: 55 sec this turn | 365 sec total\n|\n|t:|1796253232\n|switch|p2b: Indeedee|Indeedee-F, L50, F|100/100\n|-fieldstart|move: Psychic Terrain|[from] ability: Psychic Surge|[of] p2b: Indeedee\n|-enditem|p2a: Sneasler|Psychic Seed\n|-boost|p2a: Sneasler|spd|1|[from] item: Psychic Seed\n|switch|p2a: Heatran|Heatran, L50, M|100/100\n|move|p1b: Incineroar|Fake Out|p2b: Indeedee\n|-activate|p2b: Indeedee|move: Psychic Terrain\n|move|p1a: Latias|Zen Headbutt|p2a: Heatran\n|-resisted|p2a: Heatran|1\n|-damage|p2a: Heatran|77/100\n|\n|-heal|p2a: Heatran|83/100|[from] item: Leftovers\n|upkeep\n|turn|4\n|inactive|Time left: 55 sec this turn | 360 sec total\n|inactive|bernhardtwo has 30 seconds left.\n|inactive|bernhardtwo has 20 seconds left.\n|\n|t:|1796253272\n|move|p2b: Indeedee|Helping Hand|p2a: Heatran\n|-singleturn|p2a: Heatran|Helping Hand|[of] p2b: Indeedee\n|move|p1a: Latias|Dragon Claw|p2b: Indeedee\n|-damage|p2b: Indeedee|46/100\n|-enditem|p2b: Indeedee|Sitrus Berry|[eat]\n|-heal|p2b: Indeedee|71/100|[from] item: Sitrus Berry\n|move|p2a: Heatran|Flash Cannon|p1a: Latias\n|-damage|p1a: Latias|0 fnt\n|faint|p1a: Latias\n|move|p1b: Incineroar|Parting Shot|p2a: Heatran\n|-unboost|p2a: Heatran|atk|1\n|-unboost|p2a: Heatran|spa|1\n|inactive|Time left: 55 sec this turn | 325 sec total\n|\n|t:|1796253284\n|switch|p1b: Heatran|Heatran, L50, M|176/176|[from] Parting Shot\n|\n|-heal|p2a: Heatran|89/100|[from] item: Leftovers\n|upkeep\n|inactive|Time left: 55 sec this turn | 315 sec total\n|\n|t:|1796253289\n|switch|p1a: Incineroar|Incineroar, L50, F|202/202\n|-ability|p1a: Incineroar|Intimidate|boost\n|-unboost|p2a: Heatran|atk|1\n|-unboost|p2b: Indeedee|atk|1\n|turn|5\n|inactive|Time left: 55 sec this turn | 310 sec total\n|\n|t:|1796253307\n|move|p2b: Indeedee|Protect|p2b: Indeedee\n|-singleturn|p2b: Indeedee|Protect\n|move|p2a: Heatran|Protect|p2a: Heatran\n|-singleturn|p2a: Heatran|Protect\n|move|p1a: Incineroar|Fake Out|p2a: Heatran\n|-activate|p2a: Heatran|move: Psychic Terrain\n|move|p1b: Heatran|Earth Power|p2a: Heatran\n|-activate|p2a: Heatran|move: Protect\n|\n|-heal|p2a: Heatran|95/100|[from] item: Leftovers\n|upkeep\n|turn|6\n|inactive|Time left: 55 sec this turn | 295 sec total\n|\n|t:|1796253325\n|move|p1b: Heatran|Earth Power|p2a: Heatran\n|-supereffective|p2a: Heatran|2\n|-damage|p2a: Heatran|0 fnt\n|faint|p2a: Heatran\n|move|p2b: Indeedee|Psychic|p1b: Heatran\n|-resisted|p1b: Heatran|1\n|-crit|p1b: Heatran\n|-damage|p1b: Heatran|127/176\n|move|p1a: Incineroar|Darkest Lariat|p2b: Indeedee\n|-supereffective|p2b: Indeedee|1\n|-damage|p2b: Indeedee|6/100\n|\n|upkeep\n|\n|t:|1796253326\n|switch|p2a: Sneasler|Sneasler, L50, M|100/100\n|turn|7\n|inactive|Time left: 55 sec this turn | 280 sec total\n|\n|t:|1796253341\n|switch|p2b: Latios|Latios-Mega, L50, M|100/100\n|move|p2a: Sneasler|Close Combat|p1a: Incineroar\n|-supereffective|p1a: Incineroar|1\n|-damage|p1a: Incineroar|0 fnt\n|-unboost|p2a: Sneasler|def|1\n|-unboost|p2a: Sneasler|spd|1\n|faint|p1a: Incineroar\n|move|p1b: Heatran|Earth Power|p2a: Sneasler\n|-supereffective|p2a: Sneasler|1\n|-damage|p2a: Sneasler|0 fnt\n|faint|p2a: Sneasler\n|\n|-fieldend|move: Psychic Terrain\n|upkeep\n|\n|t:|1796253341\n|switch|p2a: Indeedee|Indeedee-F, L50, F|6/100\n|-fieldstart|move: Psychic Terrain|[from] ability: Psychic Surge|[of] p2a: Indeedee\n|turn|8\n|inactive|Time left: 55 sec this turn | 265 sec total\n|\n|t:|1796253357\n|move|p2a: Indeedee|Protect|p2a: Indeedee\n|-singleturn|p2a: Indeedee|Protect\n|move|p2b: Latios|Tailwind|p2b: Latios\n|-sidestart|p2: rival2|move: Tailwind\n|move|p1b: Heatran|Earth Power|p2a: Indeedee\n|-activate|p2a: Indeedee|move: Protect\n|\n|upkeep\n|turn|9\n|inactive|Time left: 55 sec this turn | 250 sec total\n|\n|t:|1796253364\n|move|p2b: Latios|Luster Purge|p1b: Heatran\n|-resisted|p1b: Heatran|1\n|-damage|p1b: Heatran|81/176\n|move|p2a: Indeedee|Psychic|p1b: Heatran\n|-resisted|p1b: Heatran|1\n|-damage|p1b: Heatran|48/176\n|move|p1b: Heatran|Earth Power|p2a: Indeedee\n|-damage|p2a: Indeedee|0 fnt\n|faint|p2a: Indeedee\n|\n|upkeep\n|turn|10\n|inactive|Time left: 55 sec this turn | 245 sec total\n|\n|t:|1796253376\n|move|p2b: Latios|Luster Purge|p1b: Heatran\n|-resisted|p1b: Heatran|1\n|-damage|p1b: Heatran|0 fnt\n|faint|p1b: Heatran\n|\n|win|rival2\n|raw|bernhardtwo's rating: 1040 &rarr; <strong>1025</strong><br />(-15 for losing)\n|raw|rival2's rating: 1200 &rarr; <strong>1230</strong><br />(+30 for winning)"
+}

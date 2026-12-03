@@ -1,0 +1,390 @@
+{
+ "meta": {
+  "source": "smogon",
+  "month": "2026-11",
+  "format": "gen9championsvgc2026regmc",
+  "target": "gen9championsvgc2026regmd",
+  "cutoff": 1760,
+  "battles": 1063949,
+  "downloaded_at": "2026-12-03T00:46:32+00:00",
+  "note": "Reg M-C (puente, aproximado para M-D)"
+ },
+ "species": {
+  "charizard": {
+   "name": "Charizard",
+   "usage_pct": 0.06,
+   "n": 3937,
+   "items": [
+    {
+     "name": "lifeorb",
+     "pct": 51.7
+    },
+    {
+     "name": "choicescarf",
+     "pct": 43.7
+    },
+    {
+     "name": "charcoal",
+     "pct": 2.9
+    }
+   ],
+   "abilities": [
+    {
+     "name": "solarpower",
+     "pct": 98.4
+    },
+    {
+     "name": "blaze",
+     "pct": 1.6
+    }
+   ],
+   "moves": [
+    {
+     "name": "heatwave",
+     "pct": 86.4
+    },
+    {
+     "name": "ancientpower",
+     "pct": 59.7
+    },
+    {
+     "name": "protect",
+     "pct": 54.1
+    },
+    {
+     "name": "weatherball",
+     "pct": 53.4
+    },
+    {
+     "name": "solarbeam",
+     "pct": 49.1
+    },
+    {
+     "name": "overheat",
+     "pct": 33.3
+    },
+    {
+     "name": "dragonpulse",
+     "pct": 21.0
+    },
+    {
+     "name": "aircutter",
+     "pct": 12.1
+    },
+    {
+     "name": "flamethrower",
+     "pct": 9.6
+    },
+    {
+     "name": "airslash",
+     "pct": 6.2
+    },
+    {
+     "name": "scorchingsands",
+     "pct": 5.7
+    },
+    {
+     "name": "hurricane",
+     "pct": 3.2
+    }
+   ],
+   "natures": [
+    {
+     "name": "Modest",
+     "pct": 63.1
+    },
+    {
+     "name": "Timid",
+     "pct": 35.7
+    }
+   ],
+   "spreads": [
+    {
+     "nature": "Timid",
+     "sp": {
+      "hp": 2,
+      "spa": 32,
+      "spe": 32
+     },
+     "pct": 34.83
+    },
+    {
+     "nature": "Modest",
+     "sp": {
+      "hp": 2,
+      "spa": 32,
+      "spe": 32
+     },
+     "pct": 28.61
+    },
+    {
+     "nature": "Modest",
+     "sp": {
+      "hp": 14,
+      "def": 6,
+      "spa": 27,
+      "spe": 19
+     },
+     "pct": 13.81
+    },
+    {
+     "nature": "Modest",
+     "sp": {
+      "hp": 14,
+      "spa": 32,
+      "spe": 20
+     },
+     "pct": 8.83
+    }
+   ]
+  },
+  "charizardmegax": {
+   "name": "Charizard-Mega-X",
+   "usage_pct": 0.3,
+   "n": 23959,
+   "items": [
+    {
+     "name": "charizarditex",
+     "pct": 100.0
+    }
+   ],
+   "abilities": [
+    {
+     "name": "toughclaws",
+     "pct": 100.0
+    }
+   ],
+   "moves": [
+    {
+     "name": "protect",
+     "pct": 97.5
+    },
+    {
+     "name": "flareblitz",
+     "pct": 66.3
+    },
+    {
+     "name": "dragondance",
+     "pct": 63.5
+    },
+    {
+     "name": "dragonclaw",
+     "pct": 61.5
+    },
+    {
+     "name": "breakingswipe",
+     "pct": 37.4
+    },
+    {
+     "name": "bellydrum",
+     "pct": 26.4
+    },
+    {
+     "name": "flamecharge",
+     "pct": 25.4
+    },
+    {
+     "name": "firepunch",
+     "pct": 4.3
+    },
+    {
+     "name": "temperflare",
+     "pct": 4.2
+    },
+    {
+     "name": "thunderpunch",
+     "pct": 3.8
+    },
+    {
+     "name": "heatwave",
+     "pct": 3.4
+    },
+    {
+     "name": "swordsdance",
+     "pct": 2.2
+    }
+   ],
+   "natures": [
+    {
+     "name": "Adamant",
+     "pct": 82.8
+    },
+    {
+     "name": "Jolly",
+     "pct": 8.5
+    },
+    {
+     "name": "Sassy",
+     "pct": 3.1
+    },
+    {
+     "name": "Impish",
+     "pct": 2.4
+    },
+    {
+     "name": "Hardy",
+     "pct": 1.9
+    }
+   ],
+   "spreads": [
+    {
+     "nature": "Adamant",
+     "sp": {
+      "hp": 14,
+      "atk": 21,
+      "def": 1,
+      "spd": 1,
+      "spe": 29
+     },
+     "pct": 25.69
+    },
+    {
+     "nature": "Adamant",
+     "sp": {
+      "hp": 32,
+      "atk": 1,
+      "def": 1,
+      "spe": 32
+     },
+     "pct": 6.88
+    },
+    {
+     "nature": "Adamant",
+     "sp": {
+      "hp": 4,
+      "atk": 32,
+      "def": 1,
+      "spe": 29
+     },
+     "pct": 6.74
+    },
+    {
+     "nature": "Jolly",
+     "sp": {
+      "hp": 2,
+      "atk": 32,
+      "spe": 32
+     },
+     "pct": 2.15
+    }
+   ]
+  },
+  "charizardmegay": {
+   "name": "Charizard-Mega-Y",
+   "usage_pct": 22.94,
+   "n": 303672,
+   "items": [
+    {
+     "name": "charizarditey",
+     "pct": 100.0
+    }
+   ],
+   "abilities": [
+    {
+     "name": "drought",
+     "pct": 100.0
+    }
+   ],
+   "moves": [
+    {
+     "name": "heatwave",
+     "pct": 99.9
+    },
+    {
+     "name": "protect",
+     "pct": 99.7
+    },
+    {
+     "name": "weatherball",
+     "pct": 96.8
+    },
+    {
+     "name": "solarbeam",
+     "pct": 72.3
+    },
+    {
+     "name": "ancientpower",
+     "pct": 17.2
+    },
+    {
+     "name": "hurricane",
+     "pct": 8.7
+    },
+    {
+     "name": "overheat",
+     "pct": 2.2
+    },
+    {
+     "name": "airslash",
+     "pct": 0.8
+    },
+    {
+     "name": "focusblast",
+     "pct": 0.4
+    },
+    {
+     "name": "substitute",
+     "pct": 0.4
+    },
+    {
+     "name": "scorchingsands",
+     "pct": 0.3
+    },
+    {
+     "name": "helpinghand",
+     "pct": 0.3
+    }
+   ],
+   "natures": [
+    {
+     "name": "Modest",
+     "pct": 73.7
+    },
+    {
+     "name": "Timid",
+     "pct": 24.5
+    }
+   ],
+   "spreads": [
+    {
+     "nature": "Modest",
+     "sp": {
+      "hp": 32,
+      "def": 2,
+      "spa": 32
+     },
+     "pct": 19.21
+    },
+    {
+     "nature": "Modest",
+     "sp": {
+      "hp": 30,
+      "def": 31,
+      "spa": 1,
+      "spe": 4
+     },
+     "pct": 8.06
+    },
+    {
+     "nature": "Modest",
+     "sp": {
+      "hp": 20,
+      "def": 32,
+      "spa": 1,
+      "spe": 13
+     },
+     "pct": 6.82
+    },
+    {
+     "nature": "Timid",
+     "sp": {
+      "hp": 2,
+      "spa": 32,
+      "spe": 32
+     },
+     "pct": 4.36
+    }
+   ]
+  }
+ }
+}

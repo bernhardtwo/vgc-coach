@@ -5,6 +5,7 @@ revealed info (item / ability / mega). Full per-turn state reconstruction is out
 of scope here (see spec-0000, Fase 1).
 """
 
+import re
 from dataclasses import dataclass, field
 
 
@@ -35,6 +36,17 @@ class Reveals:
 
 
 @dataclass
+class SheetEntry:
+    """One Pokémon of an open team sheet. Stat Points are never part of it."""
+
+    species: str
+    item: str | None
+    ability: str | None
+    moves: list[str]
+    nature: str | None
+
+
+@dataclass
 class ParsedReplay:
     format: str | None = None
     gen: str | None = None
@@ -45,6 +57,7 @@ class ParsedReplay:
     turns: list[Turn] = field(default_factory=list)
     winner: str | None = None
     reveals: dict[str, Reveals] = field(default_factory=dict)
+    sheets: dict[str, list[SheetEntry]] = field(default_factory=dict)
 
 
 _NOISE = {
@@ -67,7 +80,7 @@ _NOISE = {
     "-anim",
 }
 
-REVEAL_KINDS = {"-item", "-enditem", "-ability", "detailschange"}
+REVEAL_KINDS = {"-item", "-enditem", "-ability", "-mega", "detailschange"}
 
 
 def parse(log: str) -> ParsedReplay:
@@ -88,6 +101,8 @@ def parse(log: str) -> ParsedReplay:
             _handle_player(replay, args)
         elif kind == "poke":
             _handle_poke(replay, args)
+        elif kind == "showteam" and len(args) > 1:
+            replay.sheets[args[0]] = parse_sheet("|".join(args[1:]))
         elif kind == "gen":
             replay.gen = args[0] if args else None
         elif kind == "gametype":
@@ -118,6 +133,30 @@ def parse_actor(token: str) -> tuple[str, str, str]:
     return position[:2], position, name
 
 
+def parse_sheet(packed: str) -> list[SheetEntry]:
+    """Unpack a packed team: ``name|species|item|ability|moves|nature|...`` per
+    Pokémon, joined by ``]``. Names come squashed ("FakeOut") and are respaced."""
+    entries = []
+    for chunk in packed.split("]"):
+        f = chunk.split("|")
+        if len(f) < 6 or not (f[1] or f[0]):
+            continue
+        entries.append(
+            SheetEntry(
+                species=f[1] or f[0],
+                item=_respace(f[2]) or None,
+                ability=_respace(f[3]) or None,
+                moves=[_respace(m) for m in f[4].split(",") if m],
+                nature=f[5] or None,
+            )
+        )
+    return entries
+
+
+def _respace(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name)
+
+
 def _handle_player(replay: ParsedReplay, args: list[str]) -> None:
     if len(args) < 2 or not args[1]:
         return
@@ -140,6 +179,8 @@ def record_reveal(reveals: dict[str, Reveals], kind: str, args: list[str]) -> No
     entry = reveals.setdefault(f"{player}: {name}", Reveals())
     if kind in ("-item", "-enditem") and len(args) > 1:
         entry.item = args[1]
+    elif kind == "-mega" and len(args) > 2:
+        entry.item = args[2]
     elif kind == "-ability" and len(args) > 1:
         entry.ability = args[1]
     elif kind == "detailschange" and len(args) > 1:

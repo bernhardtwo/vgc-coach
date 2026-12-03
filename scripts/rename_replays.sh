@@ -5,7 +5,11 @@ dest="data/replays"
 mkdir -p "$dest"
 
 # replays descargados que estén sueltos en la raíz del repo
-mapfile -t files < <(find . -maxdepth 1 -name 'Gen9*VGC*.html' | sort)
+# bucle con read: el bash 3.2 de macOS no trae mapfile
+files=()
+while IFS= read -r f; do
+  files+=("$f")
+done < <(find . -maxdepth 1 -name 'Gen9*VGC*.html' | sort)
 
 if [ ${#files[@]} -eq 0 ]; then
   echo "No hay replays Gen9*VGC*.html en la raíz. Nada que mover."

@@ -4,16 +4,20 @@ from pathlib import Path
 
 import pytest
 
-from coach.analyze import RevealBook, analyze, report_to_dict
-from coach.facts.damage import DamageCalculator
+from coach.analyze import RevealBook, _calc_likelihood, analyze, report_to_dict
+from coach.cli import _attack_lines
+from coach.facts.damage import DamageCalculator, DamageFacts
 from coach.facts.teams import parse_team
 from coach.ingest import load
+from coach.llm.coach import build_user_content
 from coach.parse import parse
 from coach.priors import distill
+from coach.state import reconstruct
 
 _ROOT = Path(__file__).resolve().parents[1]
 _NODE_DIR = _ROOT / "node"
 FIXTURES = sorted((_ROOT / "data" / "replays").glob("replay-*.html"))
+_REGMD = _ROOT / "tests" / "fixtures" / "regmd-bernhardtwo-rival1.html"
 _TEAM = _ROOT / "data" / "teams" / "replay-01-p1.txt"
 _CHAOS = _ROOT / "tests" / "fixtures" / "chaos-sample.json"
 _has_node = shutil.which("node") is not None and (_NODE_DIR / "node_modules").exists()
@@ -206,3 +210,137 @@ def test_evidence_shifts_rival_posterior_but_not_team(
 def _resolve_reports(replay, team=None):
     with DamageCalculator() as calc:
         return analyze(replay, calc, team)
+
+
+def _tailwind_at(reports, turn: int) -> set[str]:
+    return {
+        e.pos[:2]
+        for e in reports[turn].speed_order
+        if any("Tailwind" in a for a in e.assumptions)
+    }
+
+
+def test_tailwind_applies_from_the_turn_after_it_is_set_until_it_ends() -> None:
+    # the rival sets Tailwind in T1 and it ends at the end of T4
+    reports = _resolve_reports(parse(load(str(_REGMD))))
+    assert [_tailwind_at(reports, t) for t in range(1, 6)] == [
+        set(),
+        {"p2"},
+        {"p2"},
+        {"p2"},
+        set(),
+    ]
+
+
+def test_moves_carry_the_tailwind_seen_when_they_happened() -> None:
+
+    t1 = reconstruct(parse(load(str(_REGMD))))[1]
+    assert {mv.move: mv.tailwind["p2"] for mv in t1.moves} == {
+        "Fake Out": False,
+        "Rage Powder": False,
+        "Tailwind": False,
+    }
+    t8 = reconstruct(parse(load(str(_REGMD))))[8]
+    assert [mv.tailwind["p2"] for mv in t8.moves] == [False, True, True, True]
+
+
+def test_moves_carry_field_and_screens_seen_when_they_happened() -> None:
+    states = reconstruct(parse(load(str(_REGMD))))
+    # Grassy Terrain ends at the end of T5, after Grassy Glide
+    assert states[5].field.terrain is None
+    assert {mv.terrain for mv in states[5].moves} == {"grassy"}
+    log = """|start
+|switch|p1a: Pelipper|Pelipper, L50|137/137
+|switch|p2a: Grimmsnarl|Grimmsnarl, L50|100/100
+|turn|1
+|move|p1a: Pelipper|Hurricane|p2a: Grimmsnarl
+|move|p2a: Grimmsnarl|Light Screen|p2a: Grimmsnarl
+|-sidestart|p2: B|move: Light Screen
+|-weather|RainDance
+|turn|2
+|move|p1a: Pelipper|Hurricane|p2a: Grimmsnarl
+|-sideend|p2: B|move: Light Screen
+|-weather|none
+"""
+    _, t1, t2 = reconstruct(parse(log))
+    assert (t1.moves[0].screens["p2"], t1.moves[0].weather) == (set(), None)
+    assert (t2.moves[0].screens["p2"], t2.moves[0].weather) == (
+        {"light_screen"},
+        "rain",
+    )
+
+
+@pytest.mark.node
+@pytest.mark.skipif(not _has_node, reason="sidecar Node no instalado")
+def test_grassy_glide_is_boosted_by_the_terrain_active_when_used(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COACH_USAGE_PATH", "/no/such/usage.json")
+    reports = _resolve_reports(parse(load(str(_REGMD))))
+    glide = next(a for a in reports[5].attacks if a.move == "Grassy Glide")
+    assert "in Grassy Terrain" in glide.expected.desc
+
+
+@pytest.mark.node
+@pytest.mark.skipif(not _has_node, reason="sidecar Node no instalado")
+def test_an_evolved_heatran_is_analyzed_with_water_compaction() -> None:
+    log = """|player|p1|me
+|player|p2|foe
+|start
+|switch|p1a: Latias|Latias, L50|175/175
+|switch|p2a: Heatran|Heatran, L50|100/100
+|turn|1
+|detailschange|p2a: Heatran|Heatran-Mega, L50
+|move|p1a: Latias|Flamethrower|p2a: Heatran
+|-damage|p2a: Heatran|50/100
+"""
+    with DamageCalculator() as calc:
+        report = analyze(parse(log), calc)[1]
+    heatran = next(a for a in report.actives if a.pos == "p2a")
+    assert heatran.ability == "Water Compaction"
+    assert report.attacks[0].expected.max_damage > 0
+    assert report.attacks[0].type.multiplier == 1
+
+
+_UNKNOWN = """|player|p1|me
+|player|p2|foe
+|start
+|switch|p1a: Latias|Latias, L50|175/175
+|switch|p2a: Heatran|Heatran, L50|100/100
+|-ability|p2a: Heatran|Fake Ability
+|turn|1
+|move|p1a: Latias|Earth Power|p2a: Heatran
+|-damage|p2a: Heatran|50/100
+"""
+
+
+@pytest.mark.node
+@pytest.mark.skipif(not _has_node, reason="sidecar Node no instalado")
+def test_analyze_marks_damage_with_an_unknown_ability() -> None:
+    note = "aproximado: habilidad Fake Ability no modelada"
+    with DamageCalculator() as calc:
+        reports = analyze(parse(_UNKNOWN), calc)
+        plain = analyze(parse(_UNKNOWN.replace("Fake Ability", "Flame Body")), calc)
+    attack = reports[1].attacks[0]
+    assert attack.expected.approximate == [note]
+    assert report_to_dict(reports)[1]["attacks"][0]["expected"]["approximate"] == [note]
+    assert any(note in line for line in _attack_lines([attack]))
+    assert note in build_user_content(reports)
+    assert plain[1].attacks[0].expected.approximate == []
+    assert "no modelada" not in build_user_content(plain)
+
+
+def test_approximate_damage_is_not_bayesian_evidence() -> None:
+    class Calc:
+        unmodeled: list[str] = []
+
+        def calc(self, *args):
+            return DamageFacts(
+                1, 2, 1.0, 2.0, 100, True, None, None, None, None, self.unmodeled
+            )
+
+    fake = Calc()
+    args = (None, None, "x", None, None, 90, False)
+    assert _calc_likelihood(fake, *args, pct=True) < 1
+    fake.unmodeled = ["Fake Ability"]
+    assert _calc_likelihood(fake, *args, pct=True) == 1
