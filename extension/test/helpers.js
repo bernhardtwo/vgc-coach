@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-for (const f of ['ids', 'battle', 'probs', 'types', 'speed', 'alerts', 'warnings', 'logger', 'history']) require(`../lib/${f}.js`);
+for (const f of ['ids', 'battle', 'probs', 'types', 'speed', 'alerts', 'warnings', 'logger', 'history', 'damage']) require(`../lib/${f}.js`);
 
 const FIXTURE = path.join(__dirname, '../../tests/fixtures/regmd-bernhardtwo-rival1.html');
 const ROOM = 'battle-gen9championsvgc2026regmd-1';
