@@ -98,7 +98,7 @@ test('team preview paints the rival with sources and no invented data', async ()
   assert.match(p.row('Rillaboom').textContent, /fakeout.*99%/);
   assert.match(p.row('Rillaboom').textContent, /Fuente.*Smogon Reg M-C \(puente.*n=671913/);
   assert.match(p.row('Heatran').textContent, /Sin datos públicos/);
-  assert.match(p.row('Heatran').textContent, /x4Ground/);
+  assert.match(p.row('Heatran').textContent, /x4Tierra/);
   assert.match(p.row('Heatran').textContent, /Flash Fire o Flame Body/);
   assert.match(p.row('Latias').textContent, /✓ Levitate \(única\)/);
   assert.match(p.row('Heatran').querySelector('.alerts').textContent, /^87–141$/);
@@ -279,8 +279,8 @@ test('a move shows the type it has now and what it does to my side', async () =>
   assert.match(bar().textContent, /x0\.5 Heatran/);
   p.push(ROOM, ['|-weather|RainDance|[from] ability: Drizzle|[of] p2b: Latios']);
   await wait(250);
-  assert.match(bar().title, /^Water \(clima; base Normal\)/);
-  assert.match(bar().textContent, /Water · x2 Heatran/);
+  assert.match(bar().title, /^Agua \(clima; base Normal\)/);
+  assert.match(bar().textContent, /Agua · x2 Heatran/);
 });
 
 test('the panel mixes the Megas and, after |-mega|, shows only the one seen', async () => {

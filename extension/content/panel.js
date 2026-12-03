@@ -5,12 +5,6 @@
   const VGC = (globalThis.VGC = globalThis.VGC || {});
   const { toID } = VGC;
 
-  const TYPE_COLORS = {
-    Normal: '#8a8a68', Fire: '#d9690f', Water: '#4a73d9', Electric: '#b58f00', Grass: '#4d9a2a', Ice: '#4a9a97',
-    Fighting: '#c22e28', Poison: '#a33ea1', Ground: '#a8822c', Flying: '#8a74d6', Psychic: '#f95587', Bug: '#7f8a12',
-    Rock: '#8f7d2a', Ghost: '#735797', Dragon: '#6f35fc', Dark: '#705746', Steel: '#7d7d9c', Fairy: '#c4588c',
-  };
-
   const CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
@@ -212,8 +206,8 @@
     spriteSelect.addEventListener('change', () => onSettings({ sprites: spriteSelect.value }));
 
     function typePill(name) {
-      const node = el('span', 'type', name);
-      node.style.background = TYPE_COLORS[name] || '#666';
+      const node = el('span', 'type', VGC.typeName(name));
+      node.style.background = VGC.TYPE_COLORS[name] || '#666';
       return node;
     }
 
@@ -247,10 +241,10 @@
     function tooltip(info, r) {
       if (!info) return '';
       const prio = info.priority ? `prioridad ${info.priority > 0 ? '+' : ''}${info.priority}` : '';
-      let type = info.type;
+      let type = info.type && VGC.typeName(info.type);
       if (r && r.used) {
-        type = r.used.reason ? `${r.used.type} (${r.used.reason}; base ${info.type})` : r.used.type;
-        for (const o of r.maybe) type += ` o ${o.type} con ${display({ name: o.reason }, null)} ${pct(o.p)}`;
+        type = r.used.reason ? `${VGC.typeName(r.used.type)} (${r.used.reason}; base ${VGC.typeName(info.type)})` : VGC.typeName(r.used.type);
+        for (const o of r.maybe) type += ` o ${VGC.typeName(o.type)} con ${display({ name: o.reason }, null)} ${pct(o.p)}`;
       }
       const versus = r && r.versus ? r.versus.map((v) => `x${v.mult} ${v.name}`).join(', ') : '';
       return [type, info.category, info.basePower ? `${info.basePower} BP` : '', prio, versus, info.shortDesc].filter(Boolean).join(' · ');
@@ -259,7 +253,7 @@
     // a changed type, and what it is not neutral against on my side
     function moveTag(r) {
       const tags = [];
-      if (r.used && r.used.reason) tags.push(r.used.type);
+      if (r.used && r.used.reason) tags.push(VGC.typeName(r.used.type));
       for (const v of r.versus || []) if (v.mult >= 2 || v.mult <= 0.5) tags.push(`x${v.mult} ${v.name}`);
       return tags.length ? el('small', 'tag', `${tags.join(' · ')}`) : null;
     }
@@ -360,7 +354,7 @@
       if (boosts) more.append(kv('Cambios', boosts));
       if (row.types) {
         const rest = [['0.5', 'x½'], ['0.25', 'x¼'], ['0', 'x0']].filter(([m]) => row.types[m]);
-        if (rest.length) more.append(kv('Resiste', rest.map(([m, t]) => `${t} ${row.types[m].join(', ')}`).join(' · ')));
+        if (rest.length) more.append(kv('Resiste', rest.map(([m, t]) => `${t} ${row.types[m].map(VGC.typeName).join(', ')}`).join(' · ')));
       }
       if (est.moves.length > 4) more.append(kv('Otros', est.moves.slice(4, 10).map((r) => `${display(r, names.moves)} ${pct(r.p)}`).join(' · ')));
       if (est.items.length > 2) more.append(kv('Objetos', est.items.slice(2, 5).map((r) => `${display(r, names.items)} ${pct(r.p)}`).join(' · ')));

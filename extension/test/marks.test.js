@@ -100,7 +100,7 @@ test('T2 against rival5: the attack on Sylveon will go to Indeedee', async () =>
   await p.draw(moveMenu('Latias', 0));
   assert.match(p.notes('Steel Wing')[0], /^! Contra Sylveon: Follow Me probable \(\d+%\), el ataque irá a Indeedee-F$/);
   assert.ok(p.button('Dragon Claw').classList.contains('vgc-partial'));
-  assert.deepStrictEqual(p.notes('Dragon Claw'), ['✕ Contra Sylveon: Fairy, inmune a Dragon']);
+  assert.deepStrictEqual(p.notes('Dragon Claw'), ['✕ Contra Sylveon: Hada, inmune a Dragón']);
   assert.deepStrictEqual(p.notes('Protect'), ['! Protect funcionó el turno anterior: ahora puede fallar']);
   assert.deepStrictEqual(p.notes('Dragon Dance'), []);
 

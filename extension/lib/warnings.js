@@ -29,8 +29,8 @@
   const WEAK = 25; // percent of the rival's HP
   const GRASSY_HALVES = new Set(['earthquake', 'bulldoze', 'magnitude']);
   const WEATHER_HALVES = {
-    raindance: { type: 'Fire', text: 'La lluvia reduce a la mitad el Fuego' },
-    sunnyday: { type: 'Water', text: 'El sol reduce a la mitad el Agua' },
+    raindance: { type: 'Fire', text: `La lluvia reduce a la mitad el ${VGC.typeName('Fire')}` },
+    sunnyday: { type: 'Water', text: `El sol reduce a la mitad el ${VGC.typeName('Water')}` },
   };
 
   const pct = (p) => `${Math.round(p * 100)}%`;
@@ -87,7 +87,7 @@
   function typeImmunity(ctx) {
     const { move, foe } = ctx;
     if (!hits(move) || toID(foe.item) === 'ringtarget' || typeMultiplier(ctx) !== 0) return null;
-    return red(`${foe.types.join('/')}: inmune a ${move.type}`);
+    return red(`${foe.types.map(VGC.typeName).join('/')}: inmune a ${VGC.typeName(move.type)}`);
   }
 
   function abilityImmunity({ me, move, foe, partner }) {
@@ -97,7 +97,7 @@
       return !(['levitate'].includes(id) && (move.id === 'thousandarrows' || toID(foe.item) === 'ironball'));
     };
     const own = abilityIn(foe, blocks);
-    if (own) return byAbility(own, (name) => `${name}: inmune a ${move.type}`);
+    if (own) return byAbility(own, (name) => `${name}: inmune a ${VGC.typeName(move.type)}`);
     // the partner draws the move in and absorbs it
     const rod = partner && SINGLE.has(move.target) && abilityIn(partner, (id) => ['lightningrod', 'stormdrain'].includes(id) && blocks(id));
     return rod ? byAbility(rod, (name) => `${name} de ${partner.name}: absorbe el ataque`) : null;
@@ -105,13 +105,13 @@
 
   function willOWisp({ move, foe }) {
     if (move.id !== 'willowisp') return null;
-    if (foe.types.includes('Fire')) return red('Fuego: no se quema');
+    if (foe.types.includes('Fire')) return red(`${VGC.typeName('Fire')}: no se quema`);
     return foe.status ? red(`Ya tiene estado (${foe.status.toUpperCase()})`) : null;
   }
 
   function powderImmunity({ move, foe }) {
     if (move.id !== 'ragepowder') return null;
-    if (foe.types.includes('Grass')) return red('Planta: Rage Powder no le afecta');
+    if (foe.types.includes('Grass')) return red(`${VGC.typeName('Grass')}: Rage Powder no le afecta`);
     if (toID(foe.item) === 'safetygoggles') return red('Safety Goggles: Rage Powder no le afecta');
     const coat = abilityIn(foe, (id) => id === 'overcoat');
     return coat ? byAbility(coat, (name) => `${name}: Rage Powder no le afecta`) : null;
