@@ -12,7 +12,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-_DEFAULT_PATH = Path(__file__).resolve().parents[3] / "data" / "dex-gen9.json"
+_DATA = Path(__file__).resolve().parents[3] / "data"
+_DEFAULT_PATH = _DATA / "dex-gen9.json"
+_ABILITIES_PATH = _DATA / "abilities-gen9.json"
+_ATTACKS_PATH = _DATA / "stab-attacks-gen9.json"
 
 
 @dataclass
@@ -43,6 +46,40 @@ def _data() -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@functools.lru_cache(maxsize=1)
+def _abilities() -> dict:
+    path = Path(os.environ.get("COACH_ABILITIES_PATH", _ABILITIES_PATH))
+    return json.loads(path.read_text(encoding="utf-8"))["abilities"]
+
+
+def possible_abilities(forme: str) -> list[str]:
+    """Every legal ability of that exact forme; a Mega never inherits its base's."""
+    return list(_abilities().get(to_id(forme), []))
+
+
+@functools.lru_cache(maxsize=1)
+def _attacks() -> dict:
+    path = Path(os.environ.get("COACH_ATTACKS_PATH", _ATTACKS_PATH))
+    return json.loads(path.read_text(encoding="utf-8"))["attacks"]
+
+
+def legal_stab_attacks(forme: str) -> list[str]:
+    return list(_attacks().get(to_id(forme), []))
+
+
+def ability_override(forme: str) -> str | None:
+    """Showdown's ability when the one @smogon/calc carries is not legal there."""
+    raw = _data()["species"].get(to_id(forme))
+    legal = possible_abilities(forme)
+    if raw is None or not legal or not raw["abilities"]:
+        return None
+    return None if raw["abilities"][0] in legal else legal[0]
+
+
+def species_ids() -> list[str]:
+    return list(_data()["species"])
+
+
 def species(name: str) -> Species:
     raw = _data()["species"].get(to_id(name))
     if raw is None:
@@ -51,7 +88,7 @@ def species(name: str) -> Species:
         name=raw["name"],
         types=raw["types"],
         base_stats=raw["baseStats"],
-        abilities=raw["abilities"],
+        abilities=possible_abilities(name) or raw["abilities"],
     )
 
 

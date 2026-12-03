@@ -1,0 +1,38 @@
+{
+  "manifest_version": 2,
+  "name": "vgc-coach live",
+  "version": "0.4.0",
+  "description": "Panel del rival y registro de partidas de Pokémon Showdown para vgc-coach.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "vgc-coach-live@bernhardtwo",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "permissions": ["storage", "unlimitedStorage", "downloads"],
+  "background": { "scripts": ["lib/ids.js", "lib/history.js", "background/background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["https://play.pokemonshowdown.com/*"],
+      "js": ["page/frames.js", "page/socket-hook.js", "page/dex-adapter.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://play.pokemonshowdown.com/*"],
+      "js": [
+        "lib/ids.js",
+        "lib/battle.js",
+        "lib/probs.js",
+        "lib/types.js",
+        "lib/speed.js",
+        "lib/alerts.js",
+        "lib/logger.js",
+        "content/panel.js",
+        "content/main.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

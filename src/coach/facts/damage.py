@@ -9,8 +9,11 @@ import atexit
 import json
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from coach.facts import dex
+from coach.facts.movetype import MoveType
 
 _NODE_DIR = Path(__file__).resolve().parents[3] / "node"
 
@@ -54,12 +57,17 @@ class DamageFacts:
     ko_chance: float | None
     ko_hits: int | None
     desc: str | None
+    unmodeled: list[str] = field(default_factory=list)  # abilities the calc ignores
+
+    @property
+    def approximate(self) -> list[str]:
+        return [f"aproximado: habilidad {a} no modelada" for a in self.unmodeled]
 
 
 def _pokemon_json(p: Pokemon) -> dict:
     out: dict = {"species": p.species, "level": p.level}
     optional = {
-        "ability": p.ability,
+        "ability": p.ability or dex.ability_override(p.species),
         "item": p.item,
         "nature": p.nature,
         "evs": p.evs,
@@ -114,6 +122,7 @@ class DamageCalculator:
         defender: Pokemon,
         move: str,
         field: Field | None = None,
+        move_type: MoveType | None = None,
     ) -> DamageFacts:
         proc = self._ensure()
         request = {
@@ -123,6 +132,8 @@ class DamageCalculator:
             "move": move,
             "field": _field_json(field or Field()),
         }
+        if move_type is not None and move_type.forced:
+            request["moveType"] = move_type.type
         if defender.max_hp is not None:
             request["defenderMaxHP"] = defender.max_hp
         if attacker.stats is not None:
@@ -151,6 +162,7 @@ class DamageCalculator:
             ko_chance=r["koChance"],
             ko_hits=r["koHits"],
             desc=r["desc"],
+            unmodeled=r["unmodeled"],
         )
 
     def close(self) -> None:
@@ -175,9 +187,13 @@ _shared: DamageCalculator | None = None
 
 
 def calc(
-    attacker: Pokemon, defender: Pokemon, move: str, field: Field | None = None
+    attacker: Pokemon,
+    defender: Pokemon,
+    move: str,
+    field: Field | None = None,
+    move_type: MoveType | None = None,
 ) -> DamageFacts:
     global _shared
     if _shared is None:
         _shared = DamageCalculator()
-    return _shared.calc(attacker, defender, move, field)
+    return _shared.calc(attacker, defender, move, field, move_type)

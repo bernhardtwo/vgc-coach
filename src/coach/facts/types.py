@@ -154,6 +154,9 @@ _IMMUNITY_ABILITY = {
     "lightningrod": "Electric",
     "sapsipper": "Grass",
     "dryskin": "Water",
+    "eartheater": "Ground",
+    "motordrive": "Electric",
+    "wellbakedbody": "Fire",
 }
 
 
@@ -171,15 +174,23 @@ def effectiveness(
     *,
     defender_ability: str | None = None,
     tera_type: str | None = None,
+    move: str | None = None,
 ) -> TypeFacts:
+    """`move_type` comes from movetype.move_type; `move` only matters for those that
+    judge the chart their own way (Freeze-Dry, Flying Press)."""
     notes: list[str] = []
     types = [tera_type] if tera_type else list(defender_types)
     if tera_type:
         notes.append(f"Tera {tera_type}: tipos defensivos reemplazados")
 
-    mult = 1.0
+    mult, mid = 1.0, dex.to_id(move or "")
     for t in types:
-        mult *= _CHART.get(move_type, {}).get(t, 1.0)
+        one = _CHART.get(move_type, {}).get(t, 1.0)
+        if mid == "freezedry" and t == "Water":
+            one = 2.0
+        if mid == "flyingpress":
+            one *= _CHART["Flying"].get(t, 1.0)
+        mult *= one
 
     ability = dex.to_id(defender_ability) if defender_ability else ""
     mult = _apply_ability(mult, move_type, ability, notes)

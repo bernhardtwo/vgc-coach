@@ -19,4 +19,18 @@ node/node_modules/
 # Usage stats: cache crudo (~20MB) y JSON destilado los genera el usuario
 # corriendo scripts/ingest_usage.py; no se commitean.
 data/cache/
-data/usage-regmb.json
+data/usage-*.json
+extension/data/usage.json
+
+# Extension
+extension/node_modules/
+extension/web-ext-artifacts/
+
+.DS_Store
+
+# Battle store
+data/battles.db*
+
+# My own teams
+/teams/*
+!/teams/README.md

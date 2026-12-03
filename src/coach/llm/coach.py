@@ -54,7 +54,8 @@ _LEGEND = (
     "Notación (estos son los HECHOS; tradúcelos, no los recites): HP propio = "
     "actual/máx exacto; HP rival = % (su maxHP real es desconocido). 'esp' = daño "
     "calculado; 'obs' = daño del log. Procedencia POR CAMPO (objeto·, habilidad·, "
-    "spread·): revelado = visto en la partida; equipo = tu export; prior = marginal "
+    "spread·): revelado = visto en la partida; ots = hoja de "
+    "equipo abierta (certeza, no incluye spread); equipo = tu export; prior = marginal "
     "de usage (aproximado); molde = genérico asumido. El spread·prior del rival es "
     "estimado; cuando la evidencia del replay lo refina aparece una 'lectura del "
     "spread' en lenguaje de entrenador — úsala y NO menciones pesos ni hipótesis. "
@@ -211,6 +212,8 @@ def _active(a: ActiveOut) -> str:
     if a.status:
         out += f" {a.status}"
     out += f" spread·{a.spread_source}"
+    if a.nature_source == "ots":
+        out += f" nat {a.nature}·ots"
     if a.illusion:
         out += " (Ilusión)"
     return out
@@ -235,6 +238,8 @@ def _attack(a: AttackOut) -> str:
             esp = f"esp {rng} pts ({pct} vs maxHP asum {e.defender_max_hp})"
         if e.ko_text:
             esp += f" {e.ko_text}"
+        if e.approximate:
+            esp += f" [{'; '.join(e.approximate)}]"
         parts.append(esp)
     if a.observed:
         o = a.observed

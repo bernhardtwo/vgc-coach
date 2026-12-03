@@ -1,4 +1,5 @@
 import argparse
+import datetime
 import json
 import sys
 from pathlib import Path
@@ -6,7 +7,10 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from coach import analyze as analyze_mod
-from coach.facts import damage, dex, speed, stats, teams, types
+from coach import report as report_mod
+from coach import store
+from coach.detectors import Settings
+from coach.facts import damage, dex, movetype, speed, stats, teams, types
 from coach.ingest import load
 from coach.llm import coach as coach_mod
 from coach.llm.client import LLMError, OllamaClient
@@ -77,7 +81,70 @@ def main(argv: list[str] | None = None) -> int:
     calc_p.add_argument("--tailwind", action="store_true")
     calc_p.add_argument("--trick-room", action="store_true")
 
+    ingest_p = sub.add_parser(
+        "ingest-dir",
+        help="Guarda en la base local las partidas del logger y los replays.",
+    )
+    ingest_p.add_argument(
+        "folder", type=Path, help="Carpeta o archivo: .json del logger, .html o .log."
+    )
+    ingest_p.add_argument(
+        "--team", type=Path, help="Export de mi equipo para partidas sin |request|."
+    )
+    ingest_p.add_argument("--me", help="Mi nombre, si el replay no deja saber mi lado.")
+    ingest_p.add_argument(
+        "--force",
+        action="store_true",
+        help="Recalcula los hechos de las partidas ya guardadas.",
+    )
+    ingest_p.add_argument("--db", type=Path, default=store.DEFAULT_DB)
+    ingest_p.add_argument(
+        "--review",
+        action="store_true",
+        help="Además corre el reporte (LLM) de las partidas que no lo tengan.",
+    )
+
+    history_p = sub.add_parser(
+        "export-history",
+        help="Exporta los sets vistos del rival para importarlos en la extensión.",
+    )
+    history_p.add_argument("out", type=Path, help="Archivo .json de salida.")
+    history_p.add_argument("--db", type=Path, default=store.DEFAULT_DB)
+
+    report_p = sub.add_parser(
+        "report", help="Agregados y patrones de decisión de las partidas guardadas."
+    )
+    report_p.add_argument("--db", type=Path, default=store.DEFAULT_DB)
+    report_p.add_argument("--since", type=_date, help="Desde esta fecha (AAAA-MM-DD).")
+    report_p.add_argument("--last", type=_positive, help="Solo las últimas N partidas.")
+    report_p.add_argument("--team", help="Hash del equipo (o su comienzo).")
+    report_p.add_argument(
+        "--weak-pct",
+        type=float,
+        default=Settings.weak_pct,
+        help="Bajo este %% el mejor ataque cuenta como daño insuficiente.",
+    )
+    report_p.add_argument(
+        "--likely",
+        type=float,
+        default=Settings.likely * 100,
+        help="Desde este %% un movimiento rival cuenta como probable.",
+    )
+    report_p.add_argument(
+        "--history-k",
+        type=_non_negative,
+        default=Settings.history_k,
+        help="Cuántas partidas pesa el prior frente al historial propio.",
+    )
+    report_p.add_argument("--json", action="store_true", help="Salida en JSON.")
+
     args = parser.parse_args(argv)
+    if args.command == "report":
+        return _cmd_report(args)
+    if args.command == "ingest-dir":
+        return _cmd_ingest_dir(args)
+    if args.command == "export-history":
+        return _cmd_export_history(args)
     if args.command == "dump":
         return _cmd_dump(args.replay)
     if args.command == "analyze":
@@ -127,6 +194,107 @@ def _cmd_review(args: argparse.Namespace) -> int:
         print(report.model_dump_json(indent=2))
     else:
         print(_render_report(report))
+    return 0
+
+
+def _cmd_ingest_dir(args: argparse.Namespace) -> int:
+    if not args.folder.exists():
+        print(f"No existe: {args.folder}", file=sys.stderr)
+        return 2
+    team = None
+    if args.team:
+        try:
+            team = args.team.read_text(encoding="utf-8")
+            store.check_team(team)
+        except (OSError, ValueError) as exc:
+            print(f"Equipo no válido: {exc}", file=sys.stderr)
+            return 2
+    with store.connect(args.db) as db, damage.DamageCalculator() as calc:
+        result = store.ingest_dir(db, args.folder, calc, team, args.me, args.force)
+        print(
+            f"Partidas: {len(result.added)} nuevas, {len(result.updated)} "
+            f"actualizadas, {len(result.recomputed)} recalculadas, "
+            f"{len(result.unchanged)} sin cambios."
+        )
+        for note in result.notes:
+            print(f"  aviso: {note}", file=sys.stderr)
+        for err in result.errors:
+            print(f"  error: {err}", file=sys.stderr)
+        failed = bool(result.errors)
+        if args.review:
+            failed |= not _review_pending(db, calc, OllamaClient())
+    return 1 if failed else 0
+
+
+def _date(text: str) -> str:
+    try:
+        return datetime.date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"fecha inválida: {text}") from None
+
+
+def _non_negative(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value < 1e6:
+        raise argparse.ArgumentTypeError(f"debe ser un número de 0 o más: {text}")
+    return value
+
+
+def _positive(text: str) -> int:
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"debe ser un entero mayor que 0: {text}")
+    return int(text)
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    if not args.db.exists():
+        print(f"No existe la base {args.db}; corre antes ingest-dir.", file=sys.stderr)
+        return 2
+    filters = report_mod.Filters(args.since, args.last, args.team)
+    settings = Settings(
+        likely=args.likely / 100, weak_pct=args.weak_pct, history_k=args.history_k
+    )
+    with store.connect(args.db) as db, damage.DamageCalculator() as calc:
+        data = report_mod.build(db, calc, filters, settings)
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print(report_mod.markdown(data), end="")
+    return 0
+
+
+def _review_pending(db, calc: damage.DamageCalculator, client) -> bool:
+    for battle_id in store.pending_reviews(db):
+        record = store.get_record(db, battle_id)
+        replay = parse(record["log"])
+        reports = analyze_mod.analyze(
+            replay, calc, store.team_of(record, replay), record["mySide"]
+        )
+        try:
+            report = coach_mod.review(reports, client, replay)
+        except LLMError as exc:  # down or missing: the next one would fail too
+            print(f"Sin reporte para {battle_id}: {exc}", file=sys.stderr)
+            return False
+        except ValidationError as exc:
+            print(f"Reporte inválido para {battle_id}: {exc}", file=sys.stderr)
+            continue
+        store.save_review(db, battle_id, report)
+        print(f"Reporte guardado: {battle_id} ({len(report.misplays)} misplays).")
+    return True
+
+
+def _cmd_export_history(args: argparse.Namespace) -> int:
+    if not args.db.exists():
+        print(f"No existe la base {args.db}; corre antes ingest-dir.", file=sys.stderr)
+        return 2
+    with store.connect(args.db) as db:
+        data = store.export_history(db)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    print(f"Escrito {args.out}: {len(data['sightings'])} partidas.")
     return 0
 
 
@@ -181,31 +349,53 @@ def _calc_damage_section(
         terrain=args.terrain.capitalize() if args.terrain else None,
     )
     try:
-        facts = damage.calc(attacker, defender, args.move, field)
-    except RuntimeError as exc:
+        facts = damage.calc(attacker, defender, args.move, field, _calc_move_type(args))
+    except (RuntimeError, KeyError) as exc:
         return f"{head}\n  no disponible ({exc})"
+    notes = "".join(f"\n  {note}" for note in facts.approximate)
     if facts.max_damage == 0:
-        return f"{head}\n  sin daño (inmune o movimiento sin daño)"
+        return f"{head}\n  sin daño (inmune o movimiento sin daño){notes}"
     # the @smogon desc is omitted: with injected Champions stats it would show
     # the EV spread (0 EV) instead of the real SP build.
     body = (
         f"  {facts.min_damage}-{facts.max_damage} "
         f"({facts.min_pct}%-{facts.max_pct}%)  ·  {facts.ko_text}"
     )
-    return f"{head}\n{body}"
+    return f"{head}\n{body}{notes}"
+
+
+def _calc_move_type(args: argparse.Namespace) -> movetype.MoveType:
+    try:
+        user_types = dex.species(args.attacker).types
+    except KeyError:
+        user_types = []
+    return movetype.move_type(
+        args.move,
+        species=args.attacker,
+        types=user_types,
+        ability=args.atk_ability,
+        item=args.atk_item,
+        weather=args.weather,
+        terrain=args.terrain,
+        others=(args.def_ability,),
+    )
 
 
 def _calc_type_section(args: argparse.Namespace) -> str:
     try:
-        mv = dex.move(args.move)
+        mt = _calc_move_type(args)
         sp = dex.species(args.defender)
     except KeyError as exc:
         return f"Tipo: no disponible ({exc})"
-    facts = types.effectiveness(mv.type, sp.types, defender_ability=args.def_ability)
+    facts = types.effectiveness(
+        mt.type, sp.types, defender_ability=args.def_ability, move=args.move
+    )
     lines = [
-        f"Tipo: {mv.type} vs {sp.name} [{'/'.join(sp.types)}] -> {facts.label}",
+        f"Tipo: {mt.type} vs {sp.name} [{'/'.join(sp.types)}] -> {facts.label}",
         *(f"  {note}" for note in facts.notes),
     ]
+    if mt.reason:
+        lines.append(f"  {mt.reason} lo vuelve {mt.type}")
     return "\n".join(lines)
 
 
@@ -261,6 +451,14 @@ def _render_dump(replay: ParsedReplay) -> str:
     for pid in ("p1", "p2"):
         species = [d.split(",", 1)[0] for d in replay.team_preview.get(pid, [])]
         lines.append(f"  {pid}: {', '.join(species)}")
+
+    for pid, entries in replay.sheets.items():
+        lines.append(f"\nOpen team sheet {pid}:")
+        lines += [
+            f"  {e.species} @ {e.item} | {e.ability} | {e.nature} | "
+            f"{', '.join(e.moves)}"
+            for e in entries
+        ]
 
     for turn in replay.turns:
         if not turn.events:
@@ -348,7 +546,13 @@ def _boosts_str(boosts: dict[str, int]) -> str:
     return " ".join(f"{v:+d} {k}" for k, v in boosts.items() if v)
 
 
-_SRC_TAG = {"revelado": "rev", "equipo": "eq", "prior": "prior", "molde": "molde"}
+_SRC_TAG = {
+    "revelado": "rev",
+    "ots": "ots",
+    "equipo": "eq",
+    "prior": "prior",
+    "molde": "molde",
+}
 
 
 def _hyp_str(h: analyze_mod.SpreadHypothesis) -> str:
@@ -376,6 +580,8 @@ def _active_lines(a: analyze_mod.ActiveOut) -> list[str]:
     if rev:
         line += f"  [{', '.join(rev)}]"
     line += f"  spread·{a.spread_source}"
+    if a.nature_source == "ots":
+        line += f"  nat {a.nature}·ots"
     if a.illusion:
         line += "  (Ilusión)"
     out = [f"  {line}"]
@@ -390,7 +596,7 @@ def _active_lines(a: analyze_mod.ActiveOut) -> list[str]:
 def _speed_lines(r: analyze_mod.TurnReport) -> list[str]:
     if not r.speed_order:
         return []
-    suffix = ", Trick Room" if r.trick_room else ""
+    suffix = ", Trick Room" if r.speed_trick_room else ""
     lines = [f"Velocidad (orden de acción{suffix}):"]
     assumed: list[str] = []
     for e in r.speed_order:
@@ -432,6 +638,7 @@ def _attack_lines(attacks: list[analyze_mod.AttackOut]) -> list[str]:
                 basis = f"{pct} vs maxHP asumido {e.defender_max_hp}"
                 pts += " pts"
             lines.append(f"    esperado: {pts} ({basis}){ko}")
+            lines += [f"    {note}" for note in e.approximate]
         if a.observed:
             o = a.observed
             tr = f"{_hp_str(o.from_hp)}→{_hp_str(o.to_hp)}"

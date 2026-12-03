@@ -65,6 +65,7 @@ def _sample_reports() -> list[TurnReport]:
         weather_raw="RainDance",
         terrain=None,
         trick_room=False,
+        speed_trick_room=False,
         sides={"p1": side, "p2": side},
         actives=[
             ActiveOut(
@@ -77,6 +78,8 @@ def _sample_reports() -> list[TurnReport]:
                 item_source="ninguno",
                 ability=None,
                 ability_source="molde",
+                nature=None,
+                nature_source="molde",
                 mega=None,
                 spread_source="molde",
                 spread_hypotheses=[],
@@ -84,6 +87,7 @@ def _sample_reports() -> list[TurnReport]:
                 spread_read=None,
                 fainted=False,
                 illusion=False,
+                ots_moves=[],
             )
         ],
         speed_order=[SpeedEntry("p2b", "Garchomp", 169, [])],

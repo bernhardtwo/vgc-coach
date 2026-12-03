@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "id": "battle-gen9championsvgc2026regmd-1000000003",
+  "date": "2026-12-03T00:54:02.000Z",
+  "format": "gen9championsvgc2026regmd",
+  "formatName": "[Gen 9 Champions] VGC 2026 Reg M-D",
+  "mySide": "p1",
+  "me": {
+    "name": "bernhardtwo",
+    "rating": {
+      "before": 1025,
+      "after": 1017
+    }
+  },
+  "rival": {
+    "name": "rival3",
+    "rating": {
+      "before": 1100,
+      "after": 1120
+    }
+  },
+  "result": "loss",
+  "forfeit": false,
+  "turns": 8,
+  "ots": false,
+  "myTeam": {
+    "source": "poke",
+    "sets": [
+      {
+        "species": "Latias"
+      },
+      {
+        "species": "Sinistcha"
+      },
+      {
+        "species": "Incineroar"
+      },
+      {
+        "species": "Heatran"
+      },
+      {
+        "species": "Archaludon"
+      },
+      {
+        "species": "Ceruledge"
+      }
+    ]
+  },
+  "myFour": [
+    "Archaludon",
+    "Latias",
+    "Heatran",
+    "Sinistcha"
+  ],
+  "rivalFour": [
+    "Charizard",
+    "Archaludon",
+    "Pelipper",
+    "Grimmsnarl"
+  ],
+  "rivalSix": [
+    "Charizard",
+    "Garchomp",
+    "Gholdengo",
+    "Archaludon",
+    "Pelipper",
+    "Grimmsnarl"
+  ],
+  "rivalSets": [
+    {
+      "species": "Charizard",
+      "brought": true,
+      "ots": false,
+      "moves": [
+        "Heat Wave",
+        "Weather Ball",
+        "Hurricane"
+      ],
+      "item": "Charizardite Y",
+      "ability": null,
+      "abilitySource": null,
+      "nature": null,
+      "formes": [
+        {
+          "forme": "Charizard-Mega-Y",
+          "ability": "Drought",
+          "abilitySource": "revealed"
+        }
+      ]
+    },
+    {
+      "species": "Archaludon",
+      "brought": true,
+      "ots": false,
+      "moves": [
+        "Dragon Pulse"
+      ],
+      "item": "Leftovers",
+      "ability": "Stamina",
+      "abilitySource": "revealed",
+      "nature": null,
+      "formes": []
+    },
+    {
+      "species": "Pelipper",
+      "brought": true,
+      "ots": false,
+      "moves": [
+        "Tailwind",
+        "Hurricane"
+      ],
+      "item": null,
+      "ability": "Drizzle",
+      "abilitySource": "revealed",
+      "nature": null,
+      "formes": []
+    },
+    {
+      "species": "Grimmsnarl",
+      "brought": true,
+      "ots": false,
+      "moves": [
+        "Reflect",
+        "Light Screen",
+        "Parting Shot",
+        "Spirit Break"
+      ],
+      "item": null,
+      "ability": null,
+      "abilitySource": null,
+      "nature": null,
+      "formes": []
+    }
+  ],
+  "request": {
+    "preview": null,
+    "last": null
+  },
+  "log": "|init|battle\n|title|bernhardtwo vs. rival3\n|j|☆bernhardtwo\n\n|j|‽rival3\n|t:|1796259242\n|gametype|doubles\n|player|p1|bernhardtwo|101|1025\n|player|p2|rival3|1|1100\n|gen|9\n|tier|[Gen 9 Champions] VGC 2026 Reg M-D\n|rated|\n|rule|Species Clause: Limit one of each Pokemon\n|rule|Item Clause: Limit 1 of each item\n|clearpoke\n|poke|p1|Latias, L50, F, shiny|\n|poke|p1|Sinistcha, L50|\n|poke|p1|Incineroar, L50, F|\n|poke|p1|Heatran, L50, F|\n|poke|p1|Archaludon, L50, M|\n|poke|p1|Ceruledge, L50, M|\n|poke|p2|Charizard, L50, M|\n|poke|p2|Garchomp, L50, F|\n|poke|p2|Gholdengo, L50|\n|poke|p2|Archaludon, L50, F|\n|poke|p2|Pelipper, L50, F|\n|poke|p2|Grimmsnarl, L50, M|\n|teampreview|4\n|uhtml|otsrequest|<button name=\"send\" value=\"/acceptopenteamsheets\" class=\"button\" style=\"margin-right: 10px;\"><strong>Accept Open Team Sheets</strong></button><button name=\"send\" value=\"/rejectopenteamsheets\" class=\"button\" style=\"margin-top: 10px\"><strong>Deny Open Team Sheets</strong></button>\n|uhtmlchange|otsrequest|\nbernhardtwo has agreed to open team sheets.\n|\n|t:|1796259273\n|teamsize|p1|4\n|teamsize|p2|4\n|start\n|uhtmlchange|otsrequest|\n|switch|p1a: Latias|Latias, L50, F, shiny|175/175\n|switch|p1b: Sinistcha|Sinistcha, L50|178/178\n|switch|p2a: Charizard|Charizard, L50, M|100/100\n|switch|p2b: Grimmsnarl|Grimmsnarl, L50, M|100/100\n|turn|1\n|\n|t:|1796259295\n|detailschange|p2a: Charizard|Charizard-Mega-Y, L50, M\n|-mega|p2a: Charizard|Charizard|Charizardite Y\n|-weather|SunnyDay|[from] ability: Drought|[of] p2a: Charizard\n|detailschange|p1a: Latias|Latias-Mega, L50, F, shiny\n|-mega|p1a: Latias|Latias|Latiasite\n|move|p1a: Latias|Protect|p1a: Latias\n|-singleturn|p1a: Latias|Protect\n|move|p1b: Sinistcha|Protect|p1b: Sinistcha\n|-singleturn|p1b: Sinistcha|Protect\n|move|p2b: Grimmsnarl|Reflect|p2b: Grimmsnarl\n|-sidestart|p2: rival3|Reflect\n|move|p2a: Charizard|Heat Wave|p1a: Latias|[spread] \n|-activate|p1a: Latias|move: Protect\n|-activate|p1b: Sinistcha|move: Protect\n|\n|-weather|SunnyDay|[upkeep]\n|upkeep\n|turn|2\n|\n|t:|1796259323\n|switch|p1a: Heatran|Heatran, L50, F|176/176\n|move|p2b: Grimmsnarl|Light Screen|p2b: Grimmsnarl\n|-sidestart|p2: rival3|move: Light Screen\n|move|p2a: Charizard|Heat Wave|p1a: Heatran|[spread] p1b\n|-start|p1a: Heatran|ability: Flash Fire\n|-supereffective|p1b: Sinistcha|1\n|-damage|p1b: Sinistcha|0 fnt\n|faint|p1b: Sinistcha\n|\n|-weather|SunnyDay|[upkeep]\n|upkeep\n|\n|t:|1796259341\n|switch|p1b: Latias|Latias-Mega, L50, F, shiny|175/175\n|turn|3\n|\n|t:|1796259371\n|switch|p2b: Pelipper|Pelipper, L50, F|100/100\n|-weather|RainDance|[from] ability: Drizzle|[of] p2b: Pelipper\n|move|p2a: Charizard|Weather Ball|p1a: Heatran\n|-supereffective|p1a: Heatran|1\n|-damage|p1a: Heatran|0 fnt\n|faint|p1a: Heatran\n|move|p1b: Latias|Dragon Dance|p1b: Latias\n|-boost|p1b: Latias|atk|1\n|-boost|p1b: Latias|spe|1\n|\n|-weather|RainDance|[upkeep]\n|upkeep\n|\n|t:|1796259381\n|switch|p1a: Archaludon|Archaludon, L50, M|197/197\n|turn|4\n|\n|t:|1796259390\n|move|p1b: Latias|Zen Headbutt|p2a: Charizard\n|-damage|p2a: Charizard|43/100\n|move|p2a: Charizard|Hurricane|p1a: Archaludon\n|-resisted|p1a: Archaludon|1\n|-damage|p1a: Archaludon|140/197\n|-ability|p1a: Archaludon|Stamina|boost\n|-boost|p1a: Archaludon|def|1\n|move|p1a: Archaludon|Electro Shot||[still]\n|-prepare|p1a: Archaludon|Electro Shot\n|-boost|p1a: Archaludon|spa|1\n|-anim|p1a: Archaludon|Electro Shot|p2a: Charizard\n|-supereffective|p2a: Charizard|1\n|-damage|p2a: Charizard|0 fnt\n|faint|p2a: Charizard\n|move|p2b: Pelipper|Tailwind|p2b: Pelipper\n|-sidestart|p2: rival3|move: Tailwind\n|\n|-weather|RainDance|[upkeep]\n|upkeep\n|\n|t:|1796259395\n|switch|p2a: Grimmsnarl|Grimmsnarl, L50, M|100/100\n|turn|5\n|\n|t:|1796259435\n|move|p2a: Grimmsnarl|Parting Shot|p1a: Archaludon\n|-unboost|p1a: Archaludon|atk|1\n|-unboost|p1a: Archaludon|spa|1\n|\n|t:|1796259436\n|switch|p2a: Archaludon|Archaludon, L50, F|100/100|[from] Parting Shot\n|move|p1b: Latias|Dragon Claw|p2b: Pelipper\n|-damage|p2b: Pelipper|72/100\n|move|p2b: Pelipper|Hurricane|p1b: Latias\n|-damage|p1b: Latias|123/175\n|move|p1a: Archaludon|Electro Shot||[still]\n|-prepare|p1a: Archaludon|Electro Shot\n|-boost|p1a: Archaludon|spa|1\n|-anim|p1a: Archaludon|Electro Shot|p2a: Archaludon\n|-resisted|p2a: Archaludon|1\n|-damage|p2a: Archaludon|79/100\n|-ability|p2a: Archaludon|Stamina|boost\n|-boost|p2a: Archaludon|def|1\n|\n|-weather|RainDance|[upkeep]\n|-heal|p2a: Archaludon|85/100|[from] item: Leftovers\n|upkeep\n|turn|6\n|\n|t:|1796259461\n|switch|p2b: Grimmsnarl|Grimmsnarl, L50, M|100/100\n|move|p1b: Latias|Dragon Dance|p1b: Latias\n|-boost|p1b: Latias|atk|1\n|-boost|p1b: Latias|spe|1\n|move|p2a: Archaludon|Dragon Pulse|p1a: Archaludon\n|-damage|p1a: Archaludon|77/197\n|-ability|p1a: Archaludon|Stamina|boost\n|-boost|p1a: Archaludon|def|1\n|move|p1a: Archaludon|Electro Shot||[still]\n|-prepare|p1a: Archaludon|Electro Shot\n|-boost|p1a: Archaludon|spa|1\n|-anim|p1a: Archaludon|Electro Shot|p2b: Grimmsnarl\n|-damage|p2b: Grimmsnarl|46/100\n|\n|-weather|RainDance|[upkeep]\n|-heal|p2a: Archaludon|91/100|[from] item: Leftovers\n|upkeep\n|turn|7\n|\n|t:|1796259487\n|move|p1b: Latias|Dragon Dance|p1b: Latias\n|-boost|p1b: Latias|atk|1\n|-boost|p1b: Latias|spe|1\n|move|p2a: Archaludon|Dragon Pulse|p1a: Archaludon\n|-damage|p1a: Archaludon|17/197\n|-ability|p1a: Archaludon|Stamina|boost\n|-boost|p1a: Archaludon|def|1\n|move|p2b: Grimmsnarl|Spirit Break|p1a: Archaludon\n|-damage|p1a: Archaludon|0 fnt\n|faint|p1a: Archaludon\n|\n|-weather|none\n|-heal|p2a: Archaludon|97/100|[from] item: Leftovers\n|-sideend|p2: rival3|move: Tailwind\n|upkeep\n|turn|8\n|\n|t:|1796259503\n|move|p1b: Latias|Dragon Dance|p1b: Latias\n|-boost|p1b: Latias|atk|1\n|-boost|p1b: Latias|spe|1\n|move|p2a: Archaludon|Dragon Pulse|p1b: Latias\n|-supereffective|p1b: Latias|1\n|-damage|p1b: Latias|25/175\n|move|p2b: Grimmsnarl|Spirit Break|p1b: Latias\n|-supereffective|p1b: Latias|1\n|-damage|p1b: Latias|0 fnt\n|faint|p1b: Latias\n|\n|win|rival3\n|raw|bernhardtwo's rating: 1025 &rarr; <strong>1017</strong><br />(-8 for losing)\n|raw|rival3's rating: 1100 &rarr; <strong>1120</strong><br />(+20 for winning)"
+}

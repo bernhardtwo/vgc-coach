@@ -1,0 +1,16 @@
+{
+  "name": "vgc-coach-extension",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Firefox/Zen overlay and battle logger for vgc-coach.",
+  "scripts": {
+    "test": "node --test",
+    "lint": "web-ext lint",
+    "start": "web-ext run",
+    "build": "web-ext build --overwrite-dest --filename vgc-coach-live.xpi"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1",
+    "web-ext": "10.8.0"
+  }
+}

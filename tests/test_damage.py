@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from coach.facts import dex
 from coach.facts.damage import DamageCalculator, Field, Pokemon
 
 _NODE_DIR = Path(__file__).resolve().parents[1] / "node"
@@ -74,3 +75,43 @@ def test_spread_modifier_only_affects_spread_moves(calc: DamageCalculator) -> No
         out_singles.min_damage,
         out_singles.max_damage,
     )
+
+
+@pytest.mark.parametrize("item", ["choicespecs", "Choice Specs"])
+def test_item_ids_and_names_are_equivalent(calc: DamageCalculator, item: str) -> None:
+    bare = calc.calc(Pokemon("Heatran"), Pokemon("Sylveon"), "Heat Wave")
+    specs = calc.calc(Pokemon("Heatran", item=item), Pokemon("Sylveon"), "Heat Wave")
+    assert specs.max_damage > bare.max_damage * 1.4
+
+
+@pytest.mark.parametrize(
+    ("ability", "immune"),
+    [(None, False), ("Water Compaction", False), ("Flash Fire", True)],
+)
+def test_heatran_mega_gets_the_showdown_ability(calc, ability, immune) -> None:
+    # the pinned @smogon/calc gives Heatran-Mega the Flash Fire of its base forme
+    facts = calc.calc(
+        Pokemon("Latias"), Pokemon("Heatran-Mega", ability=ability), "Flamethrower"
+    )
+    assert (facts.max_damage == 0) is immune
+
+
+def test_ability_override_only_where_the_calc_disagrees() -> None:
+    assert dex.ability_override("Heatran-Mega") == "Water Compaction"
+    assert dex.ability_override("Heatran") is None
+    assert dex.ability_override("Latios-Mega") is None
+    assert dex.species("Heatran-Mega").abilities == ["Water Compaction"]
+
+
+def test_an_ability_the_calc_does_not_know_is_flagged(calc) -> None:
+    known = calc.calc(Pokemon("Latias"), Pokemon("Heatran"), "Earth Power")
+    assert known.approximate == []
+    for args in (
+        (Pokemon("Latias", ability="Fake Ability"), Pokemon("Heatran")),
+        (Pokemon("Latias"), Pokemon("Heatran", ability="Fake Ability")),
+    ):
+        facts = calc.calc(*args, "Earth Power")
+        assert facts.approximate == ["aproximado: habilidad Fake Ability no modelada"]
+        assert facts.max_damage > 0
+    mega = calc.calc(Pokemon("Tatsugiri-Curly-Mega"), Pokemon("Heatran"), "Muddy Water")
+    assert mega.unmodeled == ["Special Order"]

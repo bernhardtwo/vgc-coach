@@ -18,7 +18,7 @@ from coach.facts.dex import Species, to_id
 STATS = ("hp", "atk", "def", "spa", "spd", "spe")
 
 # nature id -> (boosted stat, lowered stat); neutral natures are simply absent.
-_NATURES = {
+NATURES = {
     "lonely": ("atk", "def"),
     "brave": ("atk", "spe"),
     "adamant": ("atk", "spa"),
@@ -53,7 +53,7 @@ class Spread:
 
 
 def nature_mult(nature: str | None, stat: str) -> float:
-    pair = _NATURES.get(to_id(nature)) if nature else None
+    pair = NATURES.get(to_id(nature)) if nature else None
     if pair is None:
         return 1.0
     plus, minus = pair

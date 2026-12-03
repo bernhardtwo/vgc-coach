@@ -14,8 +14,9 @@ log exposes is tracked — nothing is simulated or invented. Two honesty rules:
 """
 
 import copy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from coach.battlelog import base_species
 from coach.facts.dex import to_id
 from coach.parse import (
     REVEAL_KINDS,
@@ -68,6 +69,7 @@ class Mon:
     status: str | None = None
     fainted: bool = False
     illusion: bool = False
+    electrified: bool = False  # its move of this turn is Electric
 
     @property
     def player(self) -> str:
@@ -104,6 +106,11 @@ class MoveEvent:
     target_mon: Mon | None = None  # move-time snapshot (HP before the hit)
     from_hp: HP | None = None  # target HP just before the direct hit
     to_hp: HP | None = None  # target HP just after the direct hit
+    tailwind: dict[str, bool] = field(default_factory=dict)  # per side, at move time
+    trick_room: bool = False  # at move time
+    weather: str | None = None  # at move time
+    terrain: str | None = None  # at move time
+    screens: dict[str, set[str]] = field(default_factory=dict)  # per side, move time
     outcome: str | None = None  # "falló" / "inmune" when no direct damage landed
 
 
@@ -116,6 +123,9 @@ class TurnState:
     reveals: dict[str, Reveals] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     board: list[Mon] = field(default_factory=list)  # actives entering the turn
+    # conditions entering the turn: they, not the end-of-turn ones, set its order
+    entry_field: FieldState = field(default_factory=FieldState)
+    entry_tailwind: dict[str, bool] = field(default_factory=dict)
 
 
 def reconstruct(replay: ParsedReplay) -> list[TurnState]:
@@ -128,6 +138,9 @@ def reconstruct(replay: ParsedReplay) -> list[TurnState]:
         notes: list[str] = []
         moves: list[MoveEvent] = []
         pending: MoveEvent | None = None
+        for side in sides.values():
+            for mon in side.active.values():
+                mon.electrified = False
         for ev in turn.events:
             if ev.kind in REVEAL_KINDS:
                 record_reveal(reveals, ev.kind, ev.args)
@@ -146,6 +159,8 @@ def reconstruct(replay: ParsedReplay) -> list[TurnState]:
     for i, ts in enumerate(states):
         src = states[i - 1] if i > 0 else ts
         ts.board = _flatten_actives(src.sides)
+        ts.entry_field = src.field
+        ts.entry_tailwind = {p: s.tailwind for p, s in src.sides.items()}
     return states
 
 
@@ -155,7 +170,7 @@ def _flatten_actives(sides: dict[str, SideState]) -> list[Mon]:
         for slot in ("a", "b"):
             mon = sides[player].active.get(slot)
             if mon is not None:
-                board.append(copy.deepcopy(mon))
+                board.append(replace(copy.deepcopy(mon), electrified=False))
     return board
 
 
@@ -175,7 +190,7 @@ def _apply(
     elif kind == "detailschange":
         _on_detailschange(sides, args)
     elif kind == "move":
-        return _on_move(sides, args, moves)
+        return _on_move(fld, sides, args, moves)
     elif kind == "-damage":
         _on_damage(sides, args, pending)
     elif kind == "-heal":
@@ -194,6 +209,10 @@ def _apply(
         _on_field(fld, args, end=kind == "-fieldend")
     elif kind in ("-sidestart", "-sideend"):
         _on_side(sides, args, end=kind == "-sideend")
+    elif kind == "-singleturn":
+        mon = _mon_at(sides, args[0])
+        if mon is not None and len(args) > 1:
+            mon.electrified |= to_id(_strip_effect(args[1])) == "electrify"
     elif kind == "-miss" and pending is not None:
         pending.outcome = "falló"
     elif kind in ("-immune", "-fail") and pending is not None:
@@ -235,7 +254,9 @@ def _on_switch(sides: dict[str, SideState], args: list[str]) -> None:
     player, pos, _ = parse_actor(args[0])
     slot = pos[2:3]
     species, level = _species_of(args[1]) if len(args) > 1 else (args[0], 50)
-    mon = Mon(pos=pos, species=species, base_species=species, level=level)
+    # a Mega that comes back shows its own forme; sheets and priors use the base
+    base = base_species(species)
+    mon = Mon(pos=pos, species=species, base_species=base, level=level)
     if len(args) > 2:
         _set_hp(mon, args[2])
     sides[player].active[slot] = mon
@@ -262,7 +283,10 @@ def _on_detailschange(sides: dict[str, SideState], args: list[str]) -> None:
 
 
 def _on_move(
-    sides: dict[str, SideState], args: list[str], moves: list[MoveEvent]
+    fld: FieldState,
+    sides: dict[str, SideState],
+    args: list[str],
+    moves: list[MoveEvent],
 ) -> MoveEvent:
     attacker = _mon_at(sides, args[0])
     _, atk_pos, atk_name = parse_actor(args[0])
@@ -280,6 +304,18 @@ def _on_move(
         target=target_name,
         attacker_mon=copy.deepcopy(attacker),
         target_mon=copy.deepcopy(target),
+        tailwind={p: s.tailwind for p, s in sides.items()},
+        trick_room=fld.trick_room,
+        weather=fld.weather,
+        terrain=fld.terrain,
+        screens={
+            p: {
+                name
+                for name in ("reflect", "light_screen", "aurora_veil")
+                if getattr(s, name)
+            }
+            for p, s in sides.items()
+        },
     )
     moves.append(mv)
     return mv

@@ -14,8 +14,24 @@ function clean(obj) {
   return out;
 }
 
+const toID = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// @smogon/calc compares item and ability display names; an id such as
+// "choicescarf" (usage priors, team sheets) would be ignored in silence.
+function canonical(table, name) {
+  return name ? (table.get(toID(name))?.name ?? name) : name;
+}
+
+// Abilities newer than the pinned calc: it accepts the name and ignores it.
+function unmodeled(...specs) {
+  const names = specs.map((s) => s.ability).filter((a) => a && !gen.abilities.get(toID(a)));
+  return [...new Set(names)];
+}
+
 function buildPokemon(spec) {
   const { species, ...opts } = spec;
+  opts.item = canonical(gen.items, opts.item);
+  opts.ability = canonical(gen.abilities, opts.ability);
   return new Pokemon(gen, species, clean(opts));
 }
 
@@ -43,7 +59,8 @@ function runCalc(req) {
     gen,
     attacker,
     defender,
-    new Move(gen, req.move),
+    // a type change the pinned calc does not know (Dragonize, Electrify)
+    new Move(gen, req.move, req.moveType ? { overrides: { type: req.moveType } } : {}),
     new Field(clean(req.field)),
   );
   // Legacy HP-only pin: when full stats aren't given, fix just the %/KO
@@ -65,6 +82,7 @@ function runCalc(req) {
     maxPct: Math.round((max / maxHP) * 1000) / 10,
     defenderMaxHP: maxHP,
     maxHPKnown: !!req.defenderStats || hpOnly,
+    unmodeled: unmodeled(req.attacker, req.defender),
     desc: null,
     koText: null,
     koChance: null,

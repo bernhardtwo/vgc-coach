@@ -6,7 +6,7 @@ CRITICAL: in Champions the export's ``EVs:`` line carries Stat Points (summing t
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from coach.facts.dex import to_id
 from coach.facts.stats import Spread
@@ -27,6 +27,7 @@ _PAREN_RE = re.compile(r"\(([^)]+)\)\s*$")
 class TeamMember:
     species: str
     spread: Spread
+    moves: list[str] = field(default_factory=list)
 
 
 def parse_team(text: str) -> dict[str, TeamMember]:
@@ -47,6 +48,7 @@ def _parse_block(block: str) -> TeamMember | None:
         return None
     nature = ability = None
     sp: dict[str, int] = {}
+    moves: list[str] = []
     for line in lines[1:]:
         if line.startswith("Ability:"):
             ability = line.split(":", 1)[1].strip()
@@ -54,8 +56,10 @@ def _parse_block(block: str) -> TeamMember | None:
             sp = _parse_sp(line.split(":", 1)[1])
         elif line.endswith(" Nature"):
             nature = line[: -len(" Nature")].strip()
+        elif line.startswith("- "):
+            moves.append(line[2:].strip())
     spread = Spread(sp=sp, nature=nature, item=item, ability=ability)
-    return TeamMember(species=species, spread=spread)
+    return TeamMember(species=species, spread=spread, moves=moves)
 
 
 def _parse_header(line: str) -> tuple[str, str | None]:
