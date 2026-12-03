@@ -9,6 +9,11 @@ Hallazgos de la fase en vivo que no se tocaron. Nada de esto está en el código
   exportado (agrega 1 partida), falta hacerlo en Zen.
 - `coach --review` con Ollama solo está probado con un mock.
 
+- `history.json` tiene 13 partidas y `battles/` 40 JSON sueltos más 2 exports. Hipótesis: es
+  una foto que `coach export-history` escribe a mano, no un archivo que se actualice. Se generó
+  el 2026-12-03 a las 04:39 UTC; las 12 partidas con JSON que contiene empezaron antes y las 28
+  que faltan empezaron después (la 13.ª viene de un replay sin JSON). Falta ingerir y exportar.
+
 ## Modelo
 - El condicionamiento a cuatro movimientos acentúa las probabilidades altas: Weather
   Ball en Charizard-Mega-Y pasa de 97% a 99% al ver Heat Wave, que no aporta nada.
@@ -60,6 +65,23 @@ Hallazgos de la fase en vivo que no se tocaron. Nada de esto está en el código
 - Asesor (cuando se descongele): si el rival tiene Snarl, Struggle Bug o Eerie Impulse en un
   ataque de área probable o revelado, subir el valor de mis atacantes físicos y bajar el de
   los especiales. Eerie Impulse no es de área: apunta a uno solo.
+
+## Daño y recomendación en combate
+- Recuperación entre golpes: solo Leftovers, Sitrus Berry y Grassy Terrain. Faltan Black Sludge,
+  Aqua Ring, Regenerator, Leech Seed y las bayas de 1/3, y el daño de arena, veneno y quemadura.
+- Sin críticos en el cálculo base.
+- Objeto Choice desconocido del rival: un rival bloqueado en otro movimiento ya actuó, así que
+  no afecta a Fake Out, pero su próximo ataque no se limita.
+- Spreads, objetos y habilidades se tratan como independientes: Smogon no publica el set entero.
+- Sin spreads públicos no hay % de KO y se supone que no lleva Assault Vest; un objeto al 80% o más sí entra.
+- La defensa que sube el rival con cada golpe (Stamina) y Disguise no entran en los golpes.
+- El daño observado en la partida aún no ajusta el spread.
+- Los golpes múltiples usan el número por defecto de la calculadora y tiradas iguales.
+- No entran Helping Hand, Battery, auras, Sand Spit ni la redirección por Lightning Rod probable.
+- Electrify y Gravity no se siguen. La Mega marcada cambia badges y daño, no los avisos.
+- Fake Out: el objetivo es mi mayor amenaza, no una lectura del rival. No mira mi propio Fake Out
+  ni quién actúa antes; el daño del compañero usa solo sus movimientos por encima del umbral.
+- El cliente nuevo de Showdown (preact) usa otro marcado y no está soportado.
 
 ## Avisos en los botones
 - El daño del aviso de setup no cuenta Reflect, Light Screen ni Aurora Veil.
