@@ -129,6 +129,8 @@ npm run build    # web-ext-artifacts/vgc-coach-live.xpi
 
 **Marks on my own buttons.** Move and target buttons get a note with the reason not to use them: red when it has no effect, dashed red when it fails against one rival only, amber when it is possible but a bad idea. Likely abilities (80% or more) are amber with their share; only certain ones are red. Marks never block a click, and "Ajustes" turns the amber ones off. The rules are pure functions in `lib/warnings.js`; only `content/move-marks.js` touches the Showdown buttons.
 
+**Team preview advice.** Before you choose, the panel suggests four, a second four and up to two leads, each with the numbers behind it, plus the threats without an answer and the matrix of my six against theirs. The damage is `@smogon/calc` 0.11.0 packed in `vendor/` (`npm run vendor` rebuilds it from the sidecar's copy) and runs in the background page. The rules and their weights are in `lib/advisor.js`. The weights are a judgement, not fitted to games. A lead whose area attack hits its partner x2 or x4 never comes out. What was advised is saved with the battle, and `coach report` compares the record of following it or not.
+
 **Install in Zen, permanent.** Zen 1.24.3b is built with `MOZ_REQUIRE_SIGNING: false`, so it accepts the unsigned package:
 
 1. `npm run build`.

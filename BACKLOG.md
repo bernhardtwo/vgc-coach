@@ -22,6 +22,22 @@ Hallazgos de la fase en vivo que no se tocaron. Nada de esto está en el código
 - El daño esperado usa el spread más usado aunque la evidencia lo descarte: Rillaboom
   de rival4 hizo 64 y 66 con esperado 74-88, y su Brave 5 Atk ya tenía 99,8%.
 
+## Asesor de preview
+- Criterio de rival5 sin cumplir: con el set más usado, Hyper Voice con Helping Hand hace
+  69,7-82,6% a Sinistcha y en la partida la debilitó de un golpe. El test está como `todo`.
+- Se usa un solo set por rival (el más usado), no la distribución de objetos y spreads.
+- Electro Shot cuenta como inmediato; fuera de lluvia carga un turno.
+- El bloqueo de Choice y la segunda Mega del equipo no entran en la puntuación.
+- Commander solo avisa: sus +2 no están en el cálculo.
+- Daño observado como evidencia del set: el historial por especie debe guardar también
+  el daño observado de sus ataques (atacante, defensor con stats conocidos, condiciones)
+  y usarlo como evidencia del set, con la misma inferencia bayesiana que ya usa Python,
+  en el panel y en el asesor. Caso: Sylveon de rival5 hizo 178 a Sinistcha con Hyper
+  Voice + Helping Hand, fuera del rango del set más usado.
+- Cuando haya 10 o más partidas con recomendación registrada, revisar el test `todo` de
+  rival5 y los pesos de `lib/advisor.js` con los datos de `coach report` (seguir contra
+  ignorar). Hasta entonces los pesos no se tocan y se evalúa un solo set por rival.
+
 ## Avisos en los botones
 - La Mega marcada en el menú antes de atacar no cambia tipos ni habilidad del aviso.
 - Gravity no se sigue: un rival volador bajo Gravity se trata como fuera del suelo.

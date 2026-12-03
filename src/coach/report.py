@@ -124,6 +124,10 @@ def build(
         "teams": _tally(battles, lambda b: [b["team_hash"]]),
         "by_lead": _tally(battles, lambda b: [_group(b["my_lead"])]),
         "by_four": _tally(battles, lambda b: [_group(b["my_four"])]),
+        "advice": {
+            "four": _tally(battles, _advised_four),
+            "lead": _tally(battles, _advised_lead),
+        },
         "rival_species": {
             "preview": _tally(battles, lambda b: _names(b["rival_six"])),
             "brought": _tally(battles, lambda b: _names(b["rival_four"])),
@@ -183,6 +187,34 @@ def _names(dumped: str) -> list[str]:
 
 def _group(dumped: str) -> str:
     return " + ".join(_names(dumped)) or "desconocido"
+
+
+def _advised_four(b: sqlite3.Row) -> list[str]:
+    """Whether my four were the ones advised in team preview, if any were."""
+    advice = json.loads(b["record"]).get("advice")
+    if not advice:
+        return []
+    mine = _names(b["my_four"])
+    if mine == _species(advice.get("four")):
+        return ["seguida: principal"]
+    if mine == _species(advice.get("second")):
+        return ["seguida: segunda opción"]
+    return ["ignorada"]
+
+
+def _advised_lead(b: sqlite3.Row) -> list[str]:
+    advice = json.loads(b["record"]).get("advice")
+    if not advice:
+        return []
+    mine = _names(b["my_lead"])
+    for i, lead in enumerate(advice.get("leads") or [], start=1):
+        if mine == _species(lead):
+            return [f"seguida: lead {i}"]
+    return ["ignorada"]
+
+
+def _species(names: list[str] | None) -> list[str]:
+    return sorted({base_species(s) for s in names or []})
 
 
 def _tally(battles, keys_of) -> dict[str, dict]:
@@ -341,6 +373,10 @@ def markdown(data: dict) -> str:
     lines += _records("Por equipo", "Equipo", data["teams"])
     lines += _records("Por lead", "Lead", data["by_lead"])
     lines += _records("Por cuatro", "Cuatro", data["by_four"])
+    for title, key in (("cuatro", "four"), ("lead", "lead")):
+        lines += _records(
+            f"Recomendación de preview: {title}", "Elección", data["advice"][key]
+        )
     lines += _records(
         "Rival: especie traída", "Especie", data["rival_species"]["brought"]
     )

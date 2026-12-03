@@ -19,6 +19,7 @@ globalThis.browser = {
     local: {
       get: async (k) => (k === null ? { ...data } : { [k]: data[k] }),
       set: async (o) => void Object.assign(data, o),
+      remove: async (k) => void delete data[k],
     },
   },
   downloads: {
@@ -26,6 +27,8 @@ globalThis.browser = {
     onChanged: { addListener: (fn) => (globalThis.changed = fn), removeListener: () => {} },
   },
 };
+require('../vendor/smogon-calc.js');
+require('../lib/advisor.js');
 require('../background/background.js');
 
 const record = (id, last) => ({
@@ -72,4 +75,23 @@ test('imported history merges by battle and counts nothing twice', async () => {
   assert.deepStrictEqual(heatran.moves.magmastorm, 1);
   assert.strictEqual(heatran.items.leftovers, 1);
   await assert.rejects(handler({ type: 'import-history', data: { hello: 1 } }), /no es un historial/);
+});
+
+test('the advice is kept with what I chose, even when the room is rejoined', async () => {
+  const mon = (species, moves) => ({ species, stats: { hp: 180, atk: 120, def: 120, spa: 120, spd: 120, spe: 120 }, ability: '', item: '', moves });
+  const mine = [mon('Latias', ['dragonclaw']), mon('Heatran', ['heatwave']), mon('Archaludon', ['thunderbolt']), mon('Incineroar', ['flareblitz']), mon('Sinistcha', ['shadowball'])];
+  const advice = await handler({ type: 'advise', room: 'b9', format: 'gen9championsvgc2026regmd', mine, rivals: [{ name: 'Rillaboom', usageName: 'Rillaboom', ots: null }], historyK: 3, threshold: 0.3 });
+  assert.strictEqual(advice.four.names.length, 4);
+  assert.deepStrictEqual(data['advice:b9'].four, advice.four.names);
+  const [x, y] = advice.leads[0].names;
+  const game = () => ({
+    ...record('b9', null), mySide: 'p1', result: 'win', myFour: [...advice.four.names].reverse(), rivalFour: ['Rillaboom'],
+    log: `|switch|p1a: A|${x}, L50|100/100\n|switch|p1b: B|${y}, L50|100/100\n|turn|1`,
+  });
+  await handler({ type: 'save', record: game(), filename: 'b9' });
+  const saved = data['battle:b9'].advice;
+  assert.deepStrictEqual([saved.followedFour, saved.followedLead, saved.chosenLead], ['principal', true, [x, y]]);
+  assert.strictEqual(data['advice:b9'], undefined);
+  await handler({ type: 'save', record: game(), filename: 'b9' });
+  assert.strictEqual(data['battle:b9'].advice.followedFour, 'principal');
 });

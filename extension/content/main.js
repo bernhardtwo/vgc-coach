@@ -5,6 +5,7 @@
   const { toID } = VGC;
   const store = new VGC.BattleStore();
   const lookups = new Map(); // room -> { key, data }
+  const advices = new Map(); // room -> { key, data }
   const saved = new Set();
   const timers = new Map();
   let current = null;
@@ -75,6 +76,29 @@
     schedule();
   }
 
+  // Only before anything is on the field: later it would not be a prediction.
+  async function refreshAdvice(battle, usageName) {
+    const req = battle.requests.preview;
+    const choosing = battle.mySide && req && !battle.ended && battle.turn === 0 && !Object.keys(battle.active).length;
+    if (!choosing) return void advices.delete(battle.room);
+    const maxHP = (p) => Number((/\/(\d+)/.exec(p.condition) || [])[1]);
+    const mine = req.side.pokemon.filter((p) => p.stats && maxHP(p)).map((p) => ({
+      species: p.details.split(',')[0], stats: { hp: maxHP(p), ...p.stats }, ability: p.baseAbility || p.ability, item: p.item, moves: p.moves,
+    }));
+    const rivals = battle.team[battle.rivalSide].map((m) => ({ name: plain(m.species), usageName: usageName(m), ots: m.ots }));
+    if (mine.length < 4 || !rivals.length) return;
+    const ask = { room: battle.room, format: battle.formatId, mine, rivals, historyK: settings.historyK, threshold: settings.threshold / 100 };
+    const key = JSON.stringify(ask);
+    const cached = advices.get(battle.room);
+    if (cached && cached.key === key) return;
+    advices.set(battle.room, { key, data: null });
+    const data = await browser.runtime.sendMessage({ type: 'advise', ...ask });
+    const now = advices.get(battle.room);
+    if (!now || now.key !== key) return;
+    advices.set(battle.room, { key, data: data && data.four ? data : null });
+    schedule();
+  }
+
   const plain = (name) => name.replace(/-\*$/, '');
 
   // Legal abilities of an exact forme, for the record.
@@ -137,6 +161,7 @@
       return s ? s.usageSpecies : plain(m.species);
     };
     refreshLookup(battle, mons.map(usageName)).catch((err) => panel.notice(err.message));
+    if (dex) refreshAdvice(battle, usageName).catch((err) => panel.notice(`Asesor: ${err.message}`));
     const { data } = lookups.get(battle.room) || {};
     const known = battle.knownItems(side);
     const actives = myActives(battle, dex);
@@ -253,6 +278,7 @@
       banner: VGC.banner(battle, side),
       sprites: (dex && dex.sprites) || {},
       settings,
+      advice: (advices.get(battle.room) || {}).data || null,
       actives,
       rows,
       names,
@@ -397,6 +423,7 @@
           maybeSave(battle, true);
           store.battles.delete(battle.room);
           lookups.delete(battle.room);
+          advices.delete(battle.room);
           if (current === battle.room) {
             current = [...store.battles.keys()].pop() || null;
             if (!current) panel.hide();

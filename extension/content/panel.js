@@ -96,7 +96,7 @@
     host.id = 'vgc-coach-panel';
     const root = host.attachShadow({ mode: 'open' });
     const style = el('style');
-    style.textContent = CSS;
+    style.textContent = CSS + VGC.ADVICE_CSS;
     const title = el('span', 'title', 'vgc-coach');
     const turn = el('span', 'turn');
     const gear = el('button', '', 'Ajustes');
@@ -431,6 +431,7 @@
       else if (vm.usageMeta && !vm.usageApplies) parts.push(el('div', 'info', `El usage (${vm.usageMeta.note}) no es de este formato`));
       else if (!vm.usageMeta) parts.push(el('div', 'info', 'Sin usage empaquetado'));
       if (!vm.dexReady) parts.push(el('div', 'info', 'Esperando el dex del cliente…'));
+      if (vm.advice) parts.push(...VGC.adviceView(vm.advice, el, open));
       const rows = vm.rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row) - rank(b.row) || a.i - b.i);
       for (const { row } of rows) parts.push(renderMon(vm, row));
       body.replaceChildren(...parts);

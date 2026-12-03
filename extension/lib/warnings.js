@@ -205,5 +205,5 @@
     return { move: pack(rows, level), targets };
   }
 
-  Object.assign(VGC, { moveWarnings });
+  Object.assign(VGC, { moveWarnings, SETUP });
 })();

@@ -1,6 +1,7 @@
 'use strict';
 (function () {
-  const { emptyHistory, addSightings, importHistory, toID } = globalThis.VGC;
+  const VGC = globalThis.VGC;
+  const { emptyHistory, addSightings, importHistory, toID } = VGC;
 
   const usage = fetch(browser.runtime.getURL('data/usage.json'))
     .then((r) => (r.ok ? r.json() : null))
@@ -39,9 +40,14 @@
     const previous = stored[key];
     // a rejoined room replays the whole log without my requests
     if (previous && previous.request && !record.request.last) record.request = previous.request;
+    const advised = `advice:${record.id}`;
+    const advice = (await browser.storage.local.get(advised))[advised];
+    if (advice) record.advice = VGC.adviceOutcome(advice, record.myFour || [], VGC.leadOf(record));
+    else if (previous && previous.advice) record.advice = previous.advice;
     const history = await getHistory();
     addSightings(history, record.id, record.rivalSets);
     await browser.storage.local.set({ [key]: record, history });
+    if (advice) await browser.storage.local.remove(advised);
     if (previous) return { saved: true, exported: false };
     await download(filename, record);
     return { saved: true, exported: true };
@@ -82,11 +88,35 @@
     return out;
   }
 
+  // Runs here, so the calculator is loaded once and not in every Showdown tab.
+  async function advise({ room, format, mine, rivals, historyK, threshold }) {
+    const data = await lookup({ species: rivals.map((r) => r.usageName), format });
+    const usageLabel = data.meta ? `Smogon ${data.meta.note}, ${data.meta.month}` : 'Smogon';
+    const sets = rivals.map((r) => {
+      const id = toID(r.usageName);
+      const entry = { usage: data.usage[id], megas: data.megas[id], stab: data.stab[id], history: data.history[id] };
+      return VGC.rivalSet(r, entry, { historyK, usageLabel });
+    });
+    const all = await browser.storage.local.get(null);
+    const past = Object.keys(all).filter((k) => k.startsWith('battle:') && k !== `battle:${room}`).map((k) => all[k]);
+    const advice = VGC.advise({ mine, rivals: sets, history: VGC.pastRecords(past), threshold }, globalThis.SmogonCalc);
+    const kept = {
+      version: 1,
+      four: advice.four.names,
+      second: advice.second && advice.second.names,
+      leads: advice.leads.map((l) => l.names),
+      scores: { four: advice.four.score, second: advice.second && advice.second.score },
+    };
+    await browser.storage.local.set({ [`advice:${room}`]: kept });
+    return advice;
+  }
+
   browser.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'save') return serial(() => save(msg));
     if (msg.type === 'export-all') return serial(exportAll);
     if (msg.type === 'import-history') return serial(() => mergeHistory(msg));
     if (msg.type === 'lookup') return lookup(msg);
+    if (msg.type === 'advise') return advise(msg);
     return undefined;
   });
 })();
