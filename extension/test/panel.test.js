@@ -113,7 +113,7 @@ test('OTS, Mega and the end of the game', async () => {
   await wait(200);
   const t = p.text();
   assert.match(t, /Open Team Sheets/);
-  assert.match(p.row('Heatran').textContent, /Heat Wave✓/);
+  assert.match(p.row('Heatran').textContent, /Heat WaveFuego✓/);
   assert.match(p.row('Rillaboom').textContent, /High Horsepower✓/);
   assert.match(p.row('Latias-Mega').textContent, /KO/);
   assert.ok(p.row('Rillaboom').open);
@@ -280,7 +280,23 @@ test('a move shows the type it has now and what it does to my side', async () =>
   p.push(ROOM, ['|-weather|RainDance|[from] ability: Drizzle|[of] p2b: Latios']);
   await wait(250);
   assert.match(bar().title, /^Agua \(clima; base Normal\)/);
-  assert.match(bar().textContent, /Agua · x2 Heatran/);
+  assert.match(bar().textContent, /Weather BallAgua.*por clima · x2 Heatran/);
+});
+
+test('the panel gives every move its types, its exception and its effect on my side', async () => {
+  const p = page({ ...RIVAL2, usage: {} });
+  p.w.eval(`BattleMovedex.freezedry = { name: 'Freeze-Dry', type: 'Ice', category: 'Special', basePower: 70, priority: 0, shortDesc: '' };
+    BattleMovedex.flyingpress = { name: 'Flying Press', type: 'Fighting', category: 'Physical', basePower: 100, priority: 0, shortDesc: '' };
+    BattleMovedex.tailwind = { name: 'Tailwind', type: 'Flying', category: 'Status', basePower: 0, priority: 0, shortDesc: '' };`);
+  const moves = ['Freeze-Dry', 'Flying Press', 'Tailwind'].map((m) => `|move|p2b: Latios|${m}|p1a: Heatran`);
+  p.push(ROOM, [RIVAL2_REQUEST, ...until(rival2Lines(), 1), '|switch|p1a: Heatran|Heatran, L50|176/176', ...moves]);
+  await wait(250);
+  const name = [...p.root().querySelectorAll('.m .name')].map((n) => n.textContent).find((n) => /^Latios/.test(n));
+  const bar = (move) => [...p.row(name).querySelectorAll('.mv')].find((m) => m.querySelector('.mn').textContent === move);
+  const types = (move) => [...bar(move).querySelectorAll('.type')].map((n) => n.textContent);
+  assert.deepStrictEqual([types('Freeze-Dry'), types('Flying Press'), types('Tailwind')], [['Hielo'], ['Lucha', 'Volador'], ['Volador']]);
+  assert.match(bar('Freeze-Dry').querySelector('.tag').textContent, /^x2 contra Agua · x1 Heatran/);
+  assert.ok(!/Heatran/.test(bar('Tailwind').textContent));
 });
 
 test('the panel mixes the Megas and, after |-mega|, shows only the one seen', async () => {

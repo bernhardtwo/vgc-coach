@@ -58,8 +58,9 @@
     .moves { flex: 1; min-width: 0; }
     .mv .tag { flex-basis: 100%; }
     .mv { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 3px 0; }
-    .mn { width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .track { flex: 1; height: 8px; border-radius: 4px; background: var(--tr); overflow: hidden; }
+    .mn { width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mv .type { margin: 0 -4px 0 0; } .tag .weak { color: var(--red); font-weight: 700; } .tag .sp { color: var(--grn); }
+    .track { flex: 1; min-width: 16px; height: 8px; border-radius: 4px; background: var(--tr); overflow: hidden; }
     .fill { height: 100%; background: var(--bar); }
     .pc { width: 40px; text-align: right; }
     .sure { color: var(--ok); font-weight: 600; } .sure .fill { background: var(--ok); }
@@ -250,19 +251,23 @@
       return [type, info.category, info.basePower ? `${info.basePower} BP` : '', prio, versus, info.shortDesc].filter(Boolean).join(' · ');
     }
 
-    // a changed type, and what it is not neutral against on my side
+    const typesOf = (r, info) => (info && info.type ? VGC.moveTypes(r.id, r.used ? r.used.type : info.type) : []);
+
+    // why the type changed, the exception of the move and what it does to my side
     function moveTag(r) {
-      const tags = [];
-      if (r.used && r.used.reason) tags.push(VGC.typeName(r.used.type));
-      for (const v of r.versus || []) if (v.mult >= 2 || v.mult <= 0.5) tags.push(`x${v.mult} ${v.name}`);
-      return tags.length ? el('small', 'tag', `${tags.join(' · ')}`) : null;
+      const out = el('small', 'tag');
+      const add = (node) => out.append(...(out.childNodes.length ? [' · ', node] : [node]));
+      if (r.used && r.used.reason) add(`por ${r.used.reason}`);
+      if (VGC.effectNote(r.id)) add(el('b', 'sp', VGC.effectNote(r.id)));
+      for (const v of r.versus || []) add(el('span', v.mult >= 2 ? 'weak' : '', `x${v.mult} ${v.name}`));
+      return out.childNodes.length ? out : null;
     }
 
     function moveBar(r, table) {
       const fill = el('div', 'fill');
       fill.style.width = pct(r.p);
       const node = el('div', r.confirmed ? 'mv sure' : 'mv',
-        el('span', 'mn', display(r, table)), el('span', 'track', fill), el('span', 'pc', r.confirmed ? '✓' : pct(r.p)), moveTag(r));
+        el('span', 'mn', display(r, table)), ...typesOf(r, table && table[r.name || r.id]).map(typePill), el('span', 'track', fill), el('span', 'pc', r.confirmed ? '✓' : pct(r.p)), moveTag(r));
       node.title = [tooltip(table && table[r.name || r.id], r), r.count !== undefined && !r.confirmed ? `visto ${r.count}/${r.n}` : ''].filter(Boolean).join(' · ');
       return node;
     }
