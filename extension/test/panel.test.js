@@ -326,6 +326,13 @@ test('team preview shows the advice once and drops it when the game starts', asy
   assert.strictEqual(p.root().querySelectorAll('.adv .four').length, 2);
   assert.strictEqual(p.root().querySelector('.adv details').open, false);
   assert.strictEqual(p.root().querySelectorAll('.adv tr').length, 7);
+  // inferred rivals are marked in their column, and a fall before acting in its cell
+  const guessed = [...p.root().querySelectorAll('.adv th')].filter((th) => / \?$/.test(th.textContent));
+  assert.ok(guessed.length > 0);
+  assert.strictEqual(p.root().querySelectorAll('.adv td.guess').length, guessed.length * 6);
+  const down = [...p.root().querySelectorAll('.adv td')].filter((td) => / ✕$/.test(td.textContent));
+  assert.ok(down.length > 0);
+  for (const td of down) assert.match(td.title, /caigo antes de actuar: .+, (por|con) /);
   p.push(ROOM, lines.slice(start, lines.indexOf('|turn|1') + 1));
   await wait(200);
   assert.doesNotMatch(p.text(), /Mis 4 recomendados/);

@@ -19,18 +19,18 @@ const MOVES = {
 };
 const move = (id, extra) => {
   const [type, category, target, priority = 0, basePower = 80] = MOVES[id];
-  return { id, type, category, target, priority, basePower, disabled: false, ...extra };
+  return { id, name: id, type, category, target, priority, basePower, disabled: false, ...extra };
 };
 const sure = (name) => [{ id: VGC.toID(name), name, p: 1, confirmed: true }];
 const maybe = (name, p) => [{ id: VGC.toID(name), name, p, confirmed: false }];
 const foe = (name, types, extra) => ({ name, types, abilities: [], item: null, status: '', moves: [], ...extra });
-const warn = (id, foes, { me, ally, terrain, moveExtra, ...extra } = {}) =>
+const warn = (id, foes, { me, ally, terrain, weather, moveExtra, ...extra } = {}) =>
   VGC.moveWarnings({
     me: { types: ['Fire'], ability: 'Intimidate', item: '', status: '', hpPct: 100, acted: false, lastMove: null, protectedTurn: null, ...me },
     ally: ally || null,
     foes: foes.map((f, i) => ({ ...f, loc: i + 1 })),
     move: move(id, moveExtra),
-    field: { terrain },
+    field: { terrain, weather },
     chart: CHART,
     turn: 5,
     threshold: 0.3,
@@ -185,4 +185,66 @@ test('a likely redirector marks single target attacks on its partner', () => {
 test('amber marks can be turned off, red ones stay', () => {
   assert.strictEqual(warn('dragondance', [SNEASLER], { me: { status: 'brn' }, showAmber: false }).move, null);
   assert.strictEqual(level(warn('earthpower', [LATIOS, SNEASLER], { showAmber: false }).move), 'partial');
+});
+
+const EQ = { name: 'Earthquake' };
+const TANTRUM = { id: 'stompingtantrum', name: 'Stomping Tantrum', type: 'Ground', category: 'Physical', target: 'normal', basePower: 75, disabled: false };
+const quake = (foes, extra = {}) => warn('earthquake', foes, { terrain: 'grassyterrain', moveExtra: EQ, ...extra, me: { moves: [TANTRUM], ...extra.me } });
+
+test('Earthquake under Grassy Terrain names the attack that does more', () => {
+  const both = quake([SNEASLER, foe('Heatran', ['Steel'])]);
+  const text = 'Grassy Terrain reduce a la mitad Earthquake; Stomping Tantrum hace más';
+  assert.deepStrictEqual(both.move, { level: 'amber', notes: [text] });
+  assert.deepStrictEqual(both.targets[2], { level: 'amber', notes: [text] });
+  const only = ['Grassy Terrain reduce a la mitad Earthquake'];
+  // not mine, or locked out by Choice: it is not suggested
+  assert.deepStrictEqual(quake([SNEASLER], { me: { moves: [] } }).move.notes, only);
+  assert.deepStrictEqual(quake([SNEASLER], { me: { moves: [{ ...TANTRUM, disabled: true }] } }).move.notes, only);
+  // against a single target without partner 100 halved is 50; a weaker attack does not do more
+  assert.deepStrictEqual(quake([SNEASLER], { me: { moves: [{ ...TANTRUM, basePower: 45 }] } }).move.notes, only);
+  assert.match(quake([SNEASLER, INDEEDEE], { me: { moves: [{ ...TANTRUM, basePower: 45 }] } }).move.notes[0], /hace más$/);
+  assert.match(warn('earthquake', [SNEASLER], { terrain: 'grassyterrain', moveExtra: { id: 'bulldoze', name: 'Bulldoze', basePower: 60 } }).move.notes[0], /a la mitad Bulldoze$/);
+});
+
+test('Grassy Terrain only halves it on the ground', () => {
+  assert.strictEqual(warn('earthquake', [SNEASLER], { terrain: 'psychicterrain' }).move, null);
+  assert.strictEqual(quake([SNEASLER], { showAmber: false }).move, null);
+  assert.strictEqual(warn('earthpower', [SNEASLER], { terrain: 'grassyterrain' }).move, null);
+  const w = quake([SNEASLER, LATIOS]);
+  assert.strictEqual(w.targets[2].level, 'red');
+  assert.ok(w.move.notes.includes('Contra Sneasler: Grassy Terrain reduce a la mitad Earthquake; Stomping Tantrum hace más'));
+  assert.deepStrictEqual(quake([foe('B', ['Normal'], { item: 'Air Balloon' })], { me: { moves: [] } }).move, null);
+  assert.match(quake([foe('X', ['Normal'], { abilities: maybe('Levitate', 0.1) })]).move.notes[0], /\(en el suelo 90%\)$/);
+  assert.strictEqual(quake([foe('X', ['Normal'], { abilities: maybe('Levitate', 0.5) })]).move, null);
+});
+
+test('Fire in the rain and Water in the sun', () => {
+  const notes = (id, weather, extra) => (warn(id, [SNEASLER], { weather, ...extra }).move || { notes: [] }).notes;
+  assert.deepStrictEqual(notes('heatwave', 'raindance'), ['La lluvia reduce a la mitad el Fuego']);
+  assert.deepStrictEqual(notes('surf', 'sunnyday'), ['El sol reduce a la mitad el Agua']);
+  for (const [id, w] of [['heatwave', 'sunnyday'], ['surf', 'raindance'], ['heatwave', null], ['willowisp', 'raindance'], ['earthpower', 'raindance']]) assert.deepStrictEqual(notes(id, w), [], id + w);
+  // Hydro Steam is Water and the sun helps it; the type is the effective one
+  assert.deepStrictEqual(notes('surf', 'sunnyday', { moveExtra: { id: 'hydrosteam' } }), []);
+  assert.deepStrictEqual(notes('energyball', 'sunnyday', { moveExtra: { type: 'Water' } }), ['El sol reduce a la mitad el Agua']);
+  assert.deepStrictEqual(notes('heatwave', 'raindance', { me: { ability: 'megasol' } }), []);
+  assert.deepStrictEqual(notes('heatwave', 'raindance', { showAmber: false }), []);
+  const w = warn('heatwave', [SNEASLER, foe('U', ['Normal'], { item: 'Utility Umbrella' })], { weather: 'raindance' });
+  assert.deepStrictEqual(w.move.notes, ['Contra Sneasler: La lluvia reduce a la mitad el Fuego']);
+  assert.strictEqual(w.targets[2], null);
+});
+
+test('setup when some rival takes 25% or less of my best attack', () => {
+  const heatran = foe('Heatran', ['Steel']);
+  const at = (max, id = 'dragondance', extra = {}) => warn(id, [SNEASLER, heatran], { reach: [{ name: 'Sneasler', max }, { name: 'Heatran', max: 18.2 }], ...extra }).move;
+  assert.deepStrictEqual(at(25), { level: 'amber', notes: ['Tu mejor ataque hace como máximo 25% a Sneasler y 18% a Heatran'] });
+  assert.deepStrictEqual(at(25.1).notes, ['Tu mejor ataque hace como máximo 18% a Heatran']);
+  assert.strictEqual(at(90, 'dragondance', { reach: [{ name: 'Sneasler', max: 90 }, { name: 'Heatran', max: 25.1 }] }), null);
+  assert.match(at(10, 'nastyplot').notes[0], /10% a Sneasler y 18% a Heatran$/);
+  assert.strictEqual(at(10, 'protect'), null);
+  assert.strictEqual(at(10, 'dragonclaw'), null);
+  assert.strictEqual(at(10, 'dragondance', { showAmber: false }), null);
+  // defensive setup is not judged by damage, and a missing number says nothing
+  assert.strictEqual(at(10, 'dragondance', { moveExtra: { id: 'irondefense' } }), null);
+  assert.strictEqual(at(10, 'dragondance', { reach: null }), null);
+  assert.strictEqual(at(10, 'dragondance', { reach: [{ name: 'Sneasler', max: 1 }] }), null);
 });

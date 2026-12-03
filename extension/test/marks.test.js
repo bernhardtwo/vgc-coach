@@ -20,24 +20,27 @@ const USAGE = {
 const MY = [
   ['Latias', 'latiasite', 'levitate', ['Dragon Dance', 'Dragon Claw', 'Steel Wing', 'Protect']],
   ['Garchomp', 'choicescarf', 'roughskin', ['Earthquake', 'Stomping Tantrum', 'Dragon Claw', 'Rock Slide']],
+  ['Heatran', 'choicespecs', 'flashfire', ['Heat Wave', 'Earth Power', 'Flash Cannon', 'Overheat']],
   ['Incineroar', 'leftovers', 'intimidate', ['Fake Out', 'Darkest Lariat', 'Will-O-Wisp', 'Parting Shot']],
 ];
 const TYPES = {
   'Latias': ['Dragon', 'Psychic'], 'Latias-Mega': ['Dragon', 'Psychic'], Garchomp: ['Dragon', 'Ground'], Incineroar: ['Fire', 'Dark'], Sinistcha: ['Grass', 'Ghost'],
   Heatran: ['Fire', 'Steel'], Archaludon: ['Steel', 'Dragon'], Sylveon: ['Fairy'], 'Indeedee-F': ['Psychic', 'Normal'],
+  Rillaboom: ['Grass'], Salamence: ['Dragon', 'Flying'], Grimmsnarl: ['Dark', 'Fairy'], Charizard: ['Fire', 'Flying'], 'Charizard-Mega-Y': ['Fire', 'Flying'], Pelipper: ['Water', 'Flying'],
 };
-const ABILITIES = { Sylveon: ['Cute Charm', 'Pixilate'], 'Indeedee-F': ['Own Tempo', 'Psychic Surge'] };
+const ABILITIES = { Rillaboom: ['Overgrow', 'Grassy Surge'], Heatran: ['Flash Fire', 'Flame Body'], Archaludon: ['Stamina', 'Sturdy'], Grimmsnarl: ['Prankster', 'Frisk'], 'Charizard-Mega-Y': ['Drought'], Pelipper: ['Drizzle', 'Keen Eye'], Sylveon: ['Cute Charm', 'Pixilate'], 'Indeedee-F': ['Own Tempo', 'Psychic Surge'] };
 const MOVES = {
   'Dragon Dance': ['Dragon', 'Status', 0, 'self'], 'Dragon Claw': ['Dragon', 'Physical', 0, 'normal'], 'Steel Wing': ['Steel', 'Physical', 0, 'normal'], Protect: ['Normal', 'Status', 4, 'self'],
   Earthquake: ['Ground', 'Physical', 0, 'allAdjacent'], 'Stomping Tantrum': ['Ground', 'Physical', 0, 'normal'], 'Rock Slide': ['Rock', 'Physical', 0, 'allAdjacentFoes'],
   'Fake Out': ['Normal', 'Physical', 3, 'normal'], 'Darkest Lariat': ['Dark', 'Physical', 0, 'normal'], 'Will-O-Wisp': ['Fire', 'Status', 0, 'normal'], 'Parting Shot': ['Dark', 'Status', 0, 'normal'],
+  'Heat Wave': ['Fire', 'Special', 0, 'allAdjacentFoes'], 'Earth Power': ['Ground', 'Special', 0, 'normal'], 'Flash Cannon': ['Steel', 'Special', 0, 'normal'], Overheat: ['Fire', 'Special', 0, 'normal'],
   'Follow Me': ['Normal', 'Status', 2, 'self'], 'Hyper Voice': ['Normal', 'Special', 0, 'allAdjacentFoes'],
 };
 
-function request(active) {
-  const pokemon = MY.map(([species, item, ability]) => ({ ident: `p2: ${species}`, details: `${species}, L50`, stats: { spe: 100 }, item, ability, baseAbility: ability, moves: [] }));
+function request(active, side) {
+  const pokemon = MY.map(([species, item, ability]) => ({ ident: `${side}: ${species}`, details: `${species}, L50`, stats: { spe: 100 }, item, ability, baseAbility: ability, moves: [] }));
   const moves = active.map((name) => name && { moves: MY.find((m) => m[0] === name)[3].map((move) => ({ move, id: VGC.toID(move), target: MOVES[move][3], disabled: false })) });
-  return `|request|${JSON.stringify({ active: moves, side: { id: 'p2', pokemon } })}`;
+  return `|request|${JSON.stringify({ active: moves, side: { id: side, pokemon } })}`;
 }
 
 function moveMenu(species, slot, disabled = []) {
@@ -50,14 +53,16 @@ const targetMenu = '<div class="controls"><div class="switchmenu">'
   + '<button name="chooseMoveTarget" value="2" class="has-tooltip">Indeedee</button><button name="chooseMoveTarget" value="1" class="has-tooltip">Sylveon</button></div>'
   + '<div class="switchmenu"><button name="chooseMoveTarget" value="-2" class="has-tooltip">Garchomp</button></div></div>';
 
-async function open(turn, active, stored = {}) {
+async function open(turn, active, { stored = {}, game = 5, reach = null } = {}) {
   const dom = new JSDOM(`<head></head><body><div id="room-${ROOM}"><div class="battle-controls"></div></div></body>`, { runScripts: 'outside-only', url: 'https://play.pokemonshowdown.com/' });
   const w = dom.window;
   const writes = [];
+  const asks = [];
+  const side = game === 5 ? 'p2' : 'p1';
   w.eval('window.WebSocket = class extends EventTarget {}; WebSocket.OPEN = 1;');
   w.browser = {
     storage: { local: { get: async (k) => (k in stored ? { [k]: stored[k] } : {}), set: async (o) => void writes.push(o) } },
-    runtime: { sendMessage: async (m) => (m.type === 'lookup' ? USAGE : {}) },
+    runtime: { sendMessage: async (m) => (m.type === 'lookup' ? USAGE : m.type === 'reach' ? (asks.push(m), reach) : {}) },
   };
   const table = (entries) => Object.fromEntries(entries.map((e) => [VGC.toID(e.name), e]));
   const taken = { fairy: { Dragon: 3, Steel: 1 }, psychic: { Psychic: 2, Dark: 1 }, normal: { Ghost: 3 }, dragon: {}, ground: {}, fire: {}, dark: {}, steel: {} };
@@ -75,7 +80,7 @@ async function open(turn, active, stored = {}) {
       resourcePrefix: 'https://play.pokemonshowdown.com/', getPokemonIcon: () => '', getSpriteData: () => null }; }`);
   for (const group of manifest.content_scripts) for (const f of group.js) w.eval(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
   const ev = new w.Event('message');
-  ev.data = `a${JSON.stringify([`>${ROOM}\n${[request(active), ...until(savedLines(5), turn)].join('\n')}`])}`;
+  ev.data = `a${JSON.stringify([`>${ROOM}\n${[request(active, side), ...until(savedLines(game), turn)].join('\n')}`])}`;
   new w.WebSocket('wss://x').dispatchEvent(ev);
   await wait(200);
   const box = w.document.querySelector('.battle-controls');
@@ -85,7 +90,7 @@ async function open(turn, active, stored = {}) {
   };
   const button = (name) => [...box.querySelectorAll('button')].find((b) => b.firstChild.textContent === name);
   const notes = (name) => [...button(name).querySelectorAll('.vgc-note')].map((n) => n.textContent);
-  return { w, box, draw, button, notes, writes };
+  return { w, box, draw, button, notes, writes, asks };
 }
 
 const FOLLOW = /^! Follow Me probable \(\d+%\): el ataque irá a Indeedee-F$/;
@@ -147,4 +152,35 @@ test('a redraw is marked again, and the amber setting removes only amber', async
   assert.strictEqual(p.writes.at(-1).settings.amber, false);
   assert.deepStrictEqual(p.notes('Steel Wing'), []);
   assert.strictEqual(p.notes('Dragon Claw').length, 1);
+});
+
+test('T3 against rival7: Earthquake under Grassy Terrain', async () => {
+  const p = await open(3, ['Latias', 'Garchomp'], { game: 7 });
+  await p.draw(moveMenu('Garchomp', 1));
+  assert.deepStrictEqual(p.notes('Earthquake'), ['! Grassy Terrain reduce a la mitad Earthquake; Stomping Tantrum hace más']);
+  assert.ok(p.button('Earthquake').classList.contains('vgc-amber'));
+  assert.deepStrictEqual(p.notes('Stomping Tantrum'), []);
+});
+
+test('T6 against rival6: Fire in the rain, not in the sun before', async () => {
+  const rain = await open(6, ['Heatran', null], { game: 6 });
+  await rain.draw(moveMenu('Heatran', 0));
+  for (const m of ['Heat Wave', 'Overheat']) assert.ok(rain.notes(m).includes('! La lluvia reduce a la mitad el Fuego'), m);
+  assert.deepStrictEqual(rain.notes('Earth Power').filter((n) => /lluvia/.test(n)), []);
+  const sun = await open(3, [null, 'Heatran'], { game: 6 });
+  await sun.draw(moveMenu('Heatran', 1));
+  assert.deepStrictEqual(sun.notes('Heat Wave').filter((n) => /lluvia/.test(n)), []);
+});
+
+test('T2 against rival7: setup asks for my damage and names the rival it barely touches', async () => {
+  const weak = await open(2, ['Latias', 'Archaludon'].map((n) => (n === 'Latias' ? n : null)), { game: 7, reach: [{ name: 'Rillaboom', max: 41.2 }, { name: 'Heatran', max: 18.2 }] });
+  await weak.draw(moveMenu('Latias', 0));
+  await wait(200);
+  assert.deepStrictEqual(weak.notes('Dragon Dance'), ['! Tu mejor ataque hace como máximo 18% a Heatran']);
+  // one question only: the answer that redraws does not ask again
+  assert.strictEqual(weak.asks.map((a) => [a.me.species, ...[...a.foes].map((f) => f.name).sort(), a.terrain].join()).join(' '), 'Latias,Heatran,Rillaboom,grassyterrain');
+  const fine = await open(2, ['Latias', null], { game: 7, reach: [{ name: 'Rillaboom', max: 41 }, { name: 'Heatran', max: 26 }] });
+  await fine.draw(moveMenu('Latias', 0));
+  await wait(200);
+  assert.deepStrictEqual(fine.notes('Dragon Dance'), []);
 });

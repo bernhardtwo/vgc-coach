@@ -113,10 +113,9 @@ test('Psychic Terrain: my priority pays, setup leads pay in front of Fake Out', 
   assert.strictEqual(rank(a, ['Incineroar', 'Heatran', 'Archaludon', 'Sinistcha']).parts.blocked, -0.2);
   const setup = TEAM.slice(2).map((m) => ({ ...m, moves: [...m.moves, 'swordsdance'] }));
   const leads = (p) => run([foe('Sneasler', { fakeout: p, closecombat: 0.9 })], setup).leads;
-  for (const l of leads(0.3)) assert.match(l.warnings[0], /con setup frente a Fake Out de Sneasler/);
-  for (const l of leads(0.29)) assert.deepStrictEqual(l.warnings, []);
-  const [a1, a2] = [leads(0.3)[0], leads(0.29)[0]];
-  assert.strictEqual(Math.round((a2.score - a1.score) * 100) / 100, 0.4);
+  for (const l of leads(0.3)) assert.ok(l.warnings.some((w) => /con setup frente a Fake Out de Sneasler/.test(w)));
+  for (const l of leads(0.29)) assert.ok(!l.warnings.some((w) => /con setup/.test(w)));
+  assert.deepStrictEqual([leads(0.3)[0].parts.fakeOut, leads(0.29)[0].parts.fakeOut], [-0.4, 0]);
 });
 
 test('Commander: who hits Dondozo hard, special first', () => {
@@ -162,4 +161,143 @@ test('my records per Pokémon and lead, and what was followed', () => {
   const out = VGC.adviceOutcome(advice, game.myFour, VGC.leadOf(game));
   assert.deepStrictEqual([out.followedFour, out.followedLead], ['principal', true]);
   assert.strictEqual(VGC.adviceOutcome({ ...advice, leads: [] }, ['Heatran'], ['Latias', 'Heatran']).followedFour, 'otra');
+});
+
+const SURGE = (p) => foe('Rillaboom', { woodhammer: 0.9 }, { ability: 'Grassy Surge', abilities: [{ id: 'grassysurge', p }] });
+const TARGET = foe('Heatran', { flashcannon: 0.9 });
+const QUAKER = me('Garchomp', ['earthquake'], { ability: 'roughskin' });
+
+test('my Earthquake counts the area reduction and the terrain their team brings', () => {
+  const dmg = (rivals, mon = QUAKER) => cellOf(run(rivals, [mon, ...TEAM.slice(2)]), 'Garchomp', 'Heatran').best;
+  const gen = calc.Generations.get(9);
+  const dry = dmg([SURGE(0.79), TARGET]);
+  const wet = dmg([SURGE(0.8), TARGET]);
+  assert.ok(Math.abs(wet.max / dry.max - 0.5) < 0.02, `${wet.max} ${dry.max}`);
+  // any position of the setter, also next to another terrain setter
+  assert.deepStrictEqual(dmg([INDEEDEE, TARGET, SURGE(1)]), wet);
+  // the area reduction is in: 100 x 0.75 does what Stomping Tantrum (75) does
+  const tantrum = dmg([TARGET], { ...QUAKER, moves: ['stompingtantrum'] });
+  assert.ok(Math.abs(dry.max / tantrum.max - 1) < 0.03, `${dry.max} ${tantrum.max}`);
+  assert.strictEqual(gen.moves.get('earthquake').target, 'allAdjacent');
+  // so under the terrain the single target attack is the best one
+  assert.strictEqual(dmg([SURGE(1), TARGET], { ...QUAKER, moves: ['earthquake', 'stompingtantrum'] }).move, 'Stomping Tantrum');
+  // their Earthquake and my other attacks stay as they were
+  const theirs = (p) => cellOf(run([SURGE(p), foe('Garchomp', { earthquake: 1 })]), 'Archaludon', 'Garchomp');
+  assert.deepStrictEqual(theirs(1).worst, theirs(0).worst);
+});
+
+test('a rival that floats is not touched by the terrain', () => {
+  const flyer = (p) => cellOf(run([SURGE(p), foe('Salamence', { hypervoice: 0.9 })], [me('Garchomp', ['earthquake', 'dragonclaw']), ...TEAM.slice(2)]), 'Garchomp', 'Salamence');
+  assert.deepStrictEqual(flyer(1).best, flyer(0).best);
+});
+
+const reach = (over = {}) => VGC.reach({
+  me: { species: 'Garchomp', stats: flat(120), ability: 'roughskin', item: '', moves: ['earthquake', 'protect'], mega: false, boosts: {}, status: '', ...over.me },
+  ally: over.ally ?? true, foes: over.foes || [TARGET, SURGE(1)], weather: null, terrain: over.terrain || null,
+}, calc);
+
+test('reach: my best roll on each rival with boosts, burn and field', () => {
+  const base = reach();
+  assert.deepStrictEqual(base.map((x) => x.name), ['Heatran', 'Rillaboom']);
+  const ratio = (over) => reach(over)[0].max / base[0].max;
+  assert.ok(Math.abs(ratio({ me: { boosts: { atk: 2 } } }) - 2) < 0.03);
+  assert.ok(Math.abs(ratio({ me: { status: 'brn' } }) - 0.5) < 0.03);
+  assert.ok(Math.abs(ratio({ terrain: 'grassyterrain' }) - 0.5) < 0.03);
+  assert.ok(Math.abs(ratio({ foes: [{ ...TARGET, boosts: { def: 2 } }, SURGE(1)] }) - 0.5) < 0.03);
+  // alone on both sides there is no area reduction
+  const [one] = reach({ foes: [TARGET], ally: false });
+  assert.ok(Math.abs(one.max / base[0].max - 4 / 3) < 0.03);
+  assert.ok(Math.abs(reach({ foes: [TARGET] })[0].max / base[0].max - 1) < 0.001);
+});
+
+test('reach says nothing when a number is missing', () => {
+  assert.strictEqual(reach({ me: { moves: ['protect'] } }), null);
+  assert.strictEqual(reach({ me: { moves: ['earthquake', 'grassknot'] } }), null);
+  assert.strictEqual(reach({ foes: [foe('Noexiste', {})] }), null);
+  assert.strictEqual(reach({ me: { species: 'Noexiste' } }), null);
+});
+
+test('reach uses my Mega while I can still mega evolve', () => {
+  const stats = VGC.statsOf(calc.Generations.get(9).species.get('latias').baseStats, { atk: 32, spe: 32 }, 'Adamant');
+  const latias = (mega) => reach({ me: { species: 'Latias', stats, ability: 'levitate', item: 'latiasite', moves: ['dragonclaw'], mega } })[1].max;
+  assert.ok(latias(true) > latias(false));
+});
+
+// Rillaboom, slower than my Heatran, takes it down in one hit and is taken down by it.
+const base = (n) => calc.Generations.get(9).species.get(n).baseStats;
+const HEATRAN = me('Heatran', ['overheat'], { ability: 'flashfire', item: 'choicespecs', stats: VGC.statsOf(base('heatran'), { spa: 32, spe: 10 }, 'Modest') });
+const HORSE = (moves, extra) => foe('Rillaboom', { highhorsepower: 0.6, ...moves }, { ability: 'Overgrow', spread: { nature: 'Adamant', sp: { atk: 32 } }, ...extra });
+const WIND = (p) => foe('Salamence', { tailwind: p });
+const heatranCell = (rivals, mon = HEATRAN) => cellOf(run(rivals, [mon, ...TEAM.slice(3), TEAM[0]]), 'Heatran', 'Rillaboom');
+
+test('falling before acting is strongly negative even if I would take it down too', () => {
+  const slow = heatranCell([HORSE()]);
+  assert.ok(slow.best.min >= 100 && slow.worst.max >= 100 && slow.order === 1);
+  assert.deepStrictEqual([slow.falls, slow.score], [null, 0.15]);
+  const wind = heatranCell([HORSE(), WIND(0.3)]);
+  assert.deepStrictEqual([wind.falls.move, wind.falls.how, wind.score], ['High Horsepower', 'con Tailwind de Salamence', -1.15]);
+  assert.strictEqual(heatranCell([HORSE(), WIND(0.29)]).falls, null);
+  // the move itself must be likely
+  assert.strictEqual(heatranCell([HORSE({ highhorsepower: 0.29 }), WIND(1)]).falls, null);
+});
+
+test('a likely Choice Scarf acts first, with the damage of the Scarf and not of the usual item', () => {
+  const scarf = (p, extra) => heatranCell([HORSE({}, { items: [{ id: 'lifeorb', p: 0.6 }, { id: 'choicescarf', p }], item: 'lifeorb', ...extra })]).falls;
+  assert.strictEqual(scarf(0.3).how, 'con Choice Scarf');
+  assert.strictEqual(scarf(0.29), null);
+  const orb = heatranCell([HORSE({}, { item: 'lifeorb' }), WIND(1)]).falls;
+  assert.ok(scarf(0.3).max < orb.max * 0.8);
+  // faster by itself, no reason needed
+  assert.strictEqual(heatranCell([HORSE({}, { spread: { nature: 'Adamant', sp: { atk: 32, spe: 32 } } })]).falls.how, 'por velocidad');
+});
+
+test('Sash and Sturdy survive, and priority acts first unless Psychic Terrain stops it', () => {
+  assert.strictEqual(heatranCell([HORSE(), WIND(1)], { ...HEATRAN, item: 'focussash' }).falls, null);
+  assert.strictEqual(heatranCell([HORSE(), WIND(1)], { ...HEATRAN, ability: 'sturdy' }).falls, null);
+  const weak = me('Garchomp', ['earthquake'], { stats: { ...flat(60, 60), spe: 250 } });
+  const at = (rivals) => cellOf(run(rivals, [weak, ...TEAM.slice(2)]), 'Garchomp', 'Dragonite').falls;
+  const dragonite = foe('Dragonite', { extremespeed: 0.9 }, { spread: { nature: 'Adamant', sp: { atk: 32 } } });
+  assert.strictEqual(at([dragonite]).how, 'por prioridad');
+  assert.strictEqual(at([dragonite, INDEEDEE]), null);
+});
+
+test('a rival known only by inferred STAB counts half, and one from my history counts whole', () => {
+  const row = (inferred) => cellOf(run([foe('Glimmora', { earthpower: 0.9 }, { inferred })]), 'Archaludon', 'Glimmora');
+  assert.ok(Math.abs(row(true).score - row(false).score / 2) < 0.011);
+  assert.deepStrictEqual(row(true).best, row(false).best);
+  const stab = [{ name: 'heatwave', pct: 36 }];
+  const past = { n: 2, nOts: 0, nItem: 0, nAbility: 0, moves: { flashcannon: 2 }, otsMoves: {}, items: {}, abilities: {}, natures: {} };
+  assert.strictEqual(VGC.rivalSet({ name: 'Heatran' }, { usage: null, megas: [], stab, history: null }).inferred, true);
+  assert.strictEqual(VGC.rivalSet({ name: 'Heatran' }, { usage: null, megas: [], stab, history: past }).inferred, false);
+});
+
+test('a lead that falls to a likely opener pays, and more without Protect', () => {
+  const heat = (extra) => run([HORSE({ fakeout: 0.9 }), WIND(0.8)], [{ ...HEATRAN, ...extra }, TEAM[3], TEAM[4], TEAM[0]]);
+  const of = (a) => a.leadRanking.find((l) => l.names.includes('Heatran') && l.names.includes('Archaludon')).parts;
+  const bare = heat({});
+  assert.deepStrictEqual(bare.openers.map((o) => o.why), ['fakeout', 'tailwind']);
+  assert.deepStrictEqual([of(bare).falls, of(bare).bare], [-0.5, -0.25]);
+  const safe = heat({ item: 'leftovers', moves: ['overheat', 'protect'] });
+  assert.deepStrictEqual([of(safe).falls, of(safe).bare], [-0.5, 0]);
+  // Protect behind a Choice item or an Assault Vest is no Protect
+  for (const item of ['choicespecs', 'assaultvest']) assert.strictEqual(of(heat({ item, moves: ['overheat', 'protect'] })).bare, -0.25, item);
+  // it falls the same, but nothing says that this rival opens
+  const closed = run([HORSE(), WIND(0.8)], [HEATRAN, TEAM[3], TEAM[4], TEAM[0]]);
+  assert.deepStrictEqual([of(closed).falls, of(closed).bare], [0, 0]);
+  // half for a guess, as its cell
+  const guess = run([HORSE({ fakeout: 0.9 }, { inferred: true }), WIND(0.8)], [HEATRAN, TEAM[3], TEAM[4], TEAM[0]]);
+  assert.deepStrictEqual([of(guess).falls, of(guess).bare], [-0.25, -0.12]);
+  const warned = [...bare.leads].find((l) => l.names.includes('Heatran'));
+  assert.ok(!warned || warned.warnings.some((w) => /^Heatran cae antes de actuar: High Horsepower de Rillaboom .* con Tailwind de Salamence; sin Protect$/.test(w)));
+});
+
+test('who opens: my games from n=3 on, else what it carries', () => {
+  const why = (seen, rival = HORSE({ fakeout: 0.9 })) => run([rival], TEAM, { history: { mons: {}, leads: {}, openers: { rillaboom: seen } } }).openers.map((o) => o.why);
+  assert.deepStrictEqual(why({ led: 1, n: 3 }), []);
+  assert.deepStrictEqual(why({ led: 0, n: 2 }), ['fakeout']);
+  assert.deepStrictEqual(why({ led: 2, n: 3 }, HORSE()), ['abrió 2 de 3']);
+  assert.deepStrictEqual(why({ led: 0, n: 0 }, SURGE(0.3)), ['grassysurge']);
+  assert.deepStrictEqual(why({ led: 0, n: 0 }, foe('Farigiraf', { trickroom: 0.3 })), ['trickroom']);
+  const game = { mySide: 'p1', result: 'loss', myFour: ['Heatran'], rivalFour: ['Rillaboom', 'Salamence', 'Milotic', 'Heatran'], log: savedLines(7).join('\n') };
+  assert.deepStrictEqual(VGC.pastRecords([game]).openers, { rillaboom: { led: 1, n: 1 }, salamence: { led: 1, n: 1 }, milotic: { led: 0, n: 1 }, heatran: { led: 0, n: 1 } });
 });

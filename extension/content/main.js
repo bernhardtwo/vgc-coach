@@ -6,6 +6,7 @@
   const store = new VGC.BattleStore();
   const lookups = new Map(); // room -> { key, data }
   const advices = new Map(); // room -> { key, data }
+  const reaches = new Map(); // room + slot -> { key, data }
   const saved = new Set();
   const timers = new Map();
   let current = null;
@@ -285,6 +286,41 @@
     };
   }
 
+  // My best damage on each rival now, from the calculator in the background.
+  // Null until it answers; the answer redraws.
+  function reachOf(battle, vm, slot, mine, ally, weather, terrain) {
+    const stats = battle.mine(mine.mon);
+    const active = battle.requests.last && battle.requests.last.active && battle.requests.last.active[slot];
+    const rows = vm.rows.filter((r) => r.mon.active && !r.mon.fainted);
+    if (!stats || !stats.stats || !active || mine.mon.transformed || rows.some((r) => !r.forme)) return null;
+    const first = (list) => (list[0] ? list[0].name || list[0].id : null);
+    const ask = {
+      me: {
+        species: plain(mine.mon.forme), stats: { hp: Number((/\/(\d+)/.exec(stats.condition) || [])[1]) || 100, ...stats.stats }, ability: mine.ability, item: mine.item,
+        moves: active.moves.map((m) => toID(m.id || m.move)), mega: Boolean(active.canMegaEvo), boosts: mine.mon.boosts, status: mine.mon.status,
+      },
+      ally: Boolean(ally),
+      foes: rows.map((r) => ({
+        name: plain(r.mon.forme), forme: plain(r.mon.forme), ability: r.mon.abilityForeign ? null : first(r.abilities),
+        item: r.mon.itemGone || r.mon.itemForeign ? null : first(r.est.items),
+        spread: r.est.spreads[0] ? { nature: r.est.spreads[0].nature, sp: r.est.spreads[0].sp } : null,
+        boosts: r.mon.boosts, status: r.mon.status, moves: [],
+      })),
+      weather, terrain,
+    };
+    const place = `${battle.room} ${slot}`;
+    const key = JSON.stringify(ask);
+    const cached = reaches.get(place);
+    if (cached && cached.key === key) return cached.data;
+    const entry = { key, data: null };
+    reaches.set(place, entry);
+    browser.runtime.sendMessage({ type: 'reach', ...ask }).then((data) => {
+      entry.data = Array.isArray(data) ? data : null;
+      schedule();
+    }).catch((err) => panel.notice(`Daño: ${err.message}`));
+    return null;
+  }
+
   // Everything the rules need about one of my moves, as plain data.
   function warningsFor(battle, vm, controls) {
     const foes = vm.rows
@@ -303,7 +339,10 @@
       });
     const req = battle.requests.last;
     const wanted = [...controls.moves, ...(controls.target ? [controls.target] : [])];
-    const infos = dexQuery({ format: battle.formatId, moves: [...new Set(wanted.map((w) => w.move))], chart: true });
+    const asked = (slot) => (req && req.active && req.active[slot] && req.active[slot].moves) || [];
+    const idOf = (m) => toID(m.id || m.move);
+    const every = [0, 1].flatMap((n) => asked(n).map((m) => m.move || m.id));
+    const infos = dexQuery({ format: battle.formatId, moves: [...new Set([...wanted.map((w) => w.move), ...every])], chart: true });
     return ({ slot, move }) => {
       const info = infos && infos.moves[move];
       const active = (n) => {
@@ -315,26 +354,29 @@
       if (!info || !info.type || !mine || !mine.types.length || !foes.length || !infos.chart) return null;
       const mate = active(1 - slot);
       const ally = mate && vm.actives.find((a) => a.mon === mate && a.types.length);
-      const asked = req && req.active && req.active[slot] && req.active[slot].moves.find((m) => toID(m.id || m.move) === toID(move));
+      const own = asked(slot).find((m) => idOf(m) === toID(move));
       const others = Object.values(battle.active).filter((m) => m && m !== mon && !m.fainted);
-      const used = VGC.moveType(move, info.type, {
-        species: plain(mon.forme),
-        types: mine.types,
-        ability: mine.ability,
-        item: mine.item,
-        weather: battle.field.weather && battle.field.weather.id,
-        terrain: battle.field.terrain && battle.field.terrain.id,
-        others: others.map((m) => m.formeAbilities[m.forme] || (m.forme === m.species ? m.ability : null)),
+      const around = others.map((m) => m.formeAbilities[m.forme] || (m.forme === m.species ? m.ability : null));
+      const sky = battle.field.weather && battle.field.weather.id;
+      const terrain = battle.field.terrain && battle.field.terrain.id;
+      const weather = [mine.ability, ...around].some((a) => ['cloudnine', 'airlock'].includes(toID(a))) ? null : sky;
+      const typeOf = (id, type) => VGC.moveType(id, type, {
+        species: plain(mon.forme), types: mine.types, ability: mine.ability, item: mine.item, weather: sky, terrain, others: around,
+      }).type;
+      const moves = asked(slot).flatMap((m) => {
+        const x = infos.moves[m.move || m.id];
+        return x && x.type ? [{ ...x, id: idOf(m), type: typeOf(idOf(m), x.type), disabled: Boolean(m.disabled) }] : [];
       });
       return VGC.moveWarnings({
         me: {
           types: mine.types, ability: mine.ability, item: mine.item, status: mon.status, hpPct: mon.hp && mon.hp.pct,
-          acted: mon.acted, lastMove: mon.lastMove, protectedTurn: mon.protectedTurn,
+          acted: mon.acted, lastMove: mon.lastMove, protectedTurn: mon.protectedTurn, moves,
         },
         ally: ally || null,
         foes,
-        move: { ...info, id: toID(move), type: used.type, disabled: Boolean(asked && asked.disabled) },
-        field: { terrain: battle.field.terrain && battle.field.terrain.id },
+        move: { ...info, id: toID(move), type: typeOf(move, info.type), disabled: Boolean(own && own.disabled) },
+        field: { terrain, weather },
+        reach: VGC.ATTACK_SETUP.has(toID(move)) ? reachOf(battle, vm, slot, mine, ally, weather, terrain) : null,
         chart: infos.chart,
         turn: battle.turn,
         threshold: settings.threshold / 100,
@@ -424,6 +466,7 @@
           store.battles.delete(battle.room);
           lookups.delete(battle.room);
           advices.delete(battle.room);
+          for (const n of [0, 1]) reaches.delete(`${battle.room} ${n}`);
           if (current === battle.room) {
             current = [...store.battles.keys()].pop() || null;
             if (!current) panel.hide();

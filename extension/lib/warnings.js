@@ -22,6 +22,17 @@
     'acidarmor', 'amnesia', 'cottonguard', 'takeheart',
   ]);
 
+  // Setup that raises an attack; the defensive one is not judged by damage.
+  const ATTACK_SETUP = new Set([
+    ...PHYSICAL_SETUP, 'nastyplot', 'calmmind', 'quiverdance', 'tailglow', 'geomancy', 'takeheart',
+  ]);
+  const WEAK = 25; // percent of the rival's HP
+  const GRASSY_HALVES = new Set(['earthquake', 'bulldoze', 'magnitude']);
+  const WEATHER_HALVES = {
+    raindance: { type: 'Fire', text: 'La lluvia reduce a la mitad el Fuego' },
+    sunnyday: { type: 'Water', text: 'El sol reduce a la mitad el Agua' },
+  };
+
   const pct = (p) => `${Math.round(p * 100)}%`;
   const red = (text) => ({ level: 'red', text });
   const amber = (text) => ({ level: 'amber', text });
@@ -48,14 +59,19 @@
     return p;
   }
 
+  // Chance that the terrain reaches that Pokémon.
+  function groundedP(foe) {
+    if (!VGC.grounded({ types: foe.types, item: foe.item })) return 0;
+    const floats = (foe.abilities || []).filter((a) => (a.id || toID(a.name)) === 'levitate');
+    return 1 - (floats.some((a) => a.confirmed) ? 1 : floats.reduce((s, a) => s + a.p, 0));
+  }
+
   function psychicTerrain({ me, move, foe, field }) {
     if (toID(field.terrain) !== 'psychicterrain' || priorityOf(me, move) <= 0) return null;
     const text = 'Psychic Terrain: la prioridad falla contra objetivos en el suelo';
-    if (!VGC.grounded({ types: foe.types, item: foe.item })) return null;
-    const floats = (foe.abilities || []).filter((a) => (a.id || toID(a.name)) === 'levitate');
-    const p = floats.some((a) => a.confirmed) ? 1 : floats.reduce((s, a) => s + a.p, 0);
-    if (p === 0) return red(text);
-    return 1 - p >= LIKELY ? amber(`${text} (en el suelo ${pct(1 - p)})`) : null;
+    const p = groundedP(foe);
+    if (p === 1) return red(text);
+    return p >= LIKELY ? amber(`${text} (en el suelo ${pct(p)})`) : null;
   }
 
   // Multiplier by types alone, with the exceptions I can know.
@@ -113,7 +129,28 @@
     return amber(`${best.confirmed ? name : `${name} probable (${pct(best.p)})`}: el ataque irá a ${partner.name}`);
   }
 
-  const PER_TARGET = [psychicTerrain, typeImmunity, abilityImmunity, willOWisp, powderImmunity, redirected];
+  // Earthquake on the ground under Grassy Terrain, and my Ground attack that
+  // does more to one target, if there is one I can choose.
+  function grassyTerrain({ me, ally, foes, move, foe, field }) {
+    if (toID(field.terrain) !== 'grassyterrain' || !GRASSY_HALVES.has(move.id)) return null;
+    const p = groundedP(foe);
+    if (p < LIKELY) return null;
+    const many = foes.length + (ally ? 1 : 0) > 1;
+    const power = (m, half) => (m.basePower || 0) * (SPREAD.has(m.target) && many ? 0.75 : 1) * (half ? 0.5 : 1);
+    const better = (me.moves || [])
+      .filter((m) => m.type === 'Ground' && m.category === move.category && !m.disabled && !GRASSY_HALVES.has(m.id) && power(m) > power(move, true))
+      .sort((a, b) => power(b) - power(a))[0];
+    return amber(`Grassy Terrain reduce a la mitad ${move.name}${better ? `; ${better.name} hace más` : ''}${p < 1 ? ` (en el suelo ${pct(p)})` : ''}`);
+  }
+
+  // field.weather comes empty when Cloud Nine or Air Lock is on the field.
+  function weatherHalves({ me, move, foe, field }) {
+    const rule = WEATHER_HALVES[toID(field.weather)];
+    if (!rule || !hits(move) || move.type !== rule.type || move.id === 'hydrosteam') return null;
+    return ability(me) === 'megasol' || toID(foe.item) === 'utilityumbrella' ? null : amber(rule.text);
+  }
+
+  const PER_TARGET = [psychicTerrain, typeImmunity, abilityImmunity, willOWisp, powderImmunity, redirected, grassyTerrain, weatherHalves];
 
   // Rules about the move itself, whoever it is aimed at.
   function moveRules(ctx) {
@@ -131,6 +168,11 @@
         const hit = abilityIn(foe, (id) => id === 'unaware');
         if (hit) out.push(amber(`Unaware${hit.confirmed ? '' : ` ${pct(hit.p)}`}: ${foe.name} ignora tus mejoras`));
       }
+    }
+    // reach: [{ name, max }], my best roll on each rival, or null when unknown
+    if (ATTACK_SETUP.has(move.id) && ctx.reach && ctx.reach.length === foes.length && foes.length) {
+      const weak = ctx.reach.filter((r) => r.max <= WEAK).map((r) => `${Math.round(r.max)}% a ${r.name}`);
+      if (weak.length) out.push(amber(`Tu mejor ataque hace como máximo ${weak.join(' y ')}`));
     }
     if (PROTECT.has(move.id) && me.protectedTurn !== null && me.protectedTurn === turn - 1) {
       out.push(amber('Protect funcionó el turno anterior: ahora puede fallar'));
@@ -167,7 +209,7 @@
 
   // ctx: { me, ally, foes: [{ loc, name, types, abilities, item, status, moves }],
   // move: { id, type, category, priority, target, basePower, disabled },
-  // field: { terrain }, chart, turn, threshold, showAmber }
+  // field: { terrain, weather }, reach, chart, turn, threshold, showAmber }
   // Returns { move, targets: { loc: mark } }.
   function moveWarnings(ctx) {
     const keep = (rows) => rows.filter((r) => r && (r.level === 'red' || ctx.showAmber !== false));
@@ -205,5 +247,5 @@
     return { move: pack(rows, level), targets };
   }
 
-  Object.assign(VGC, { moveWarnings, SETUP });
+  Object.assign(VGC, { moveWarnings, SETUP, PROTECT, CHOICE, ATTACK_SETUP, GRASSY_HALVES });
 })();

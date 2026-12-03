@@ -8,7 +8,7 @@ const { VGC, savedLines } = require('./helpers.js');
 require('../vendor/smogon-calc.js');
 require('../lib/advisor.js');
 
-const DB = path.join(__dirname, '../../data/battles.db');
+const DB = process.env.COACH_DB || path.join(__dirname, '../../data/battles.db');
 const USAGE = path.join(__dirname, '../data/usage.json');
 const skip = !fs.existsSync(DB) || !fs.existsSync(USAGE);
 
@@ -37,6 +37,8 @@ function advise(record, past) {
 
 const sixOf = (lines) => lines.filter((l) => l.startsWith('|poke|p1|')).map((l) => l.split('|')[3].split(',')[0]).join();
 const isRival5 = (r) => (r.rivalSix || []).join() === sixOf(savedLines(5));
+const rivalSixOf = (n) => savedLines(n).filter((l) => l.startsWith('|poke|p2|')).map((l) => l.split('|')[3].split(',')[0]).join();
+const saved = (n) => (skip ? null : records().findLast((r) => r.advice && (r.rivalSix || []).join() === rivalSixOf(n)));
 
 test('every saved game with my preview gets a four, its reasons and safe leads', { skip }, () => {
   const all = records().filter((r) => r.request && r.request.preview);
@@ -67,4 +69,50 @@ test('rival5: the main four leaves out two of Latias, Garchomp and Sinistcha', {
   const { names } = advise(all.find(isRival5), []).four;
   const out = ['Latias', 'Garchomp', 'Sinistcha'].filter((n) => !names.includes(n));
   assert.ok(out.length >= 2, names.join());
+});
+
+// What comes out today without history of mine, as a record of the model: not a goal.
+test('rival5, rival6 and rival7: the four, the leads and the number behind each', { skip: !saved(6) || !saved(7) }, () => {
+  const top2 = (a) => a.leads.map((l) => [l.names.join('+'), l.parts.falls, l.parts.bare]);
+  const r5 = advise(records().find(isRival5), []);
+  assert.deepStrictEqual(r5.four.names, ['Sinistcha', 'Heatran', 'Archaludon', 'Garchomp']);
+  assert.deepStrictEqual(top2(r5), [['Heatran+Archaludon', 0, 0], ['Sinistcha+Archaludon', 0, 0]]);
+  // Tatsugiri and Dondozo have no data: half
+  assert.deepStrictEqual(r5.rivals.filter((r) => r.inferred).map((r) => r.name), ['Tatsugiri', 'Dondozo']);
+  const r6 = advise(saved(6), []);
+  assert.deepStrictEqual(r6.four.names, ['Latias', 'Incineroar', 'Heatran', 'Archaludon']);
+  assert.deepStrictEqual(top2(r6), [['Heatran+Archaludon', 0, 0], ['Latias+Archaludon', 0, 0]]);
+  const r7 = advise(saved(7), []);
+  assert.deepStrictEqual(r7.four.names, ['Latias', 'Sinistcha', 'Archaludon', 'Garchomp']);
+  assert.deepStrictEqual(top2(r7), [['Sinistcha+Archaludon', -0.5, -0.25], ['Sinistcha+Garchomp', -0.5, -0.25]]);
+  const heatran = r7.matrix.find((m) => m.name === 'Heatran').cells;
+  assert.deepStrictEqual([heatran[0].falls.move, heatran[0].falls.how, heatran[0].score], ['High Horsepower', 'con Tailwind de Salamence', -1.15]);
+  assert.deepStrictEqual([r7.rivals[5].inferred, heatran[5].score], [true, 0.57]);
+});
+
+// my Latias of T2 in front of Rillaboom and Heatran, with their most used sets
+function latiasT2() {
+  const r = saved(7);
+  const data = JSON.parse(fs.readFileSync(USAGE, 'utf8'));
+  const p = r.request.preview.side.pokemon.find((x) => x.details.startsWith('Latias'));
+  const set = (name) => VGC.rivalSet({ name }, { usage: data.species[VGC.toID(name)] || null, megas: [], stab: data.stab[VGC.toID(name)], history: null }, { historyK: 3 });
+  return VGC.reach({
+    me: { species: 'Latias', stats: { hp: 175, ...p.stats }, ability: 'levitate', item: p.item, moves: p.moves, mega: true, boosts: {}, status: '' },
+    ally: true, foes: ['Rillaboom', 'Heatran'].map(set), weather: null, terrain: 'grassyterrain',
+  }, globalThis.SmogonCalc);
+}
+
+test('rival7 T2: what Latias does to each rival', { skip: !saved(7) }, () => {
+  const [rillaboom, heatran] = latiasT2();
+  assert.ok(heatran.max < 25, String(heatran.max));
+  assert.ok(rillaboom.max > 25, String(rillaboom.max));
+});
+
+test('rival7 T2: Dragon Dance is marked, naming Heatran', { skip: !saved(7) }, () => {
+  const out = VGC.moveWarnings({
+    me: { types: [], ability: 'Levitate', item: '', status: '', acted: false, lastMove: null, protectedTurn: null }, ally: null,
+    foes: ['Rillaboom', 'Heatran'].map((name, i) => ({ loc: i + 1, name, types: [], abilities: [], moves: [] })),
+    move: { id: 'dragondance', type: 'Dragon', category: 'Status', target: 'self' }, field: {}, chart: {}, reach: latiasT2(), turn: 2, threshold: 0.3,
+  });
+  assert.deepStrictEqual(out.move, { level: 'amber', notes: ['Tu mejor ataque hace como máximo 18% a Heatran'] });
 });

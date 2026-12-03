@@ -16,6 +16,9 @@
     fakeOut: 0.2, // a setup lead in front of a likely Fake Out
     field: 0.5, // what the weather and terrain of the rival take or give
     redirect: 0.5, // value a single target attack loses to a certain redirector
+    inferred: 0.5, // what a rival known only by inferred STAB counts
+    leadFalls: 0.5, // a lead that falls before acting to a likely opener, as areaShared
+    leadBare: 0.25, // the same one when it cannot Protect, as area
   };
   const NEAR = 0.8;
   const LIKELY = 0.3;
@@ -76,7 +79,9 @@
     }
 
     const build = (mon) =>
-      pin(new calc.Pokemon(gen, mon.forme, { level: 50, item: proper('items', mon.item), ability: proper('abilities', mon.ability) }), mon.stats);
+      pin(new calc.Pokemon(gen, mon.forme, {
+        level: 50, item: proper('items', mon.item), ability: proper('abilities', mon.ability), boosts: mon.boosts || {}, status: mon.status || '',
+      }), mon.stats);
 
     // { move, min, max, target, type, category } in percent of the target, or null
     function damage(from, to, id, { weather, terrain, helpingHand } = {}) {
@@ -140,6 +145,11 @@
     return { ...raw, forme: s.name, types: [...s.types], stats: statsOf(s.baseStats, spread.sp, spread.nature) };
   }
 
+  const OPENING_MOVES = [
+    'fakeout', 'tailwind', 'trickroom', 'sunnyday', 'raindance', 'sandstorm', 'snowscape', 'grassyterrain', 'psychicterrain', 'electricterrain', 'mistyterrain',
+  ];
+  const MIN_GAMES = 3;
+
   const speed = (m) => (m.stats ? Math.floor(m.stats.spe * (toID(m.item) === 'choicescarf' ? 1.5 : 1)) : null);
   const mid = (x) => (x ? Math.min(1, (x.min + x.max) / 200) : 0);
   const top = (list) => list.filter(Boolean).sort((a, b) => b.max - a.max)[0] || null;
@@ -157,8 +167,50 @@
     }));
   }
 
+  // How a rival takes me down in one hit before I act, or null: by its own speed,
+  // with a priority attack, with likely Tailwind on its side or a likely Scarf.
+  function fallsFirst(me, foe, e, opts, field) {
+    if (!me.stats || !foe.stats || toID(me.item) === 'focussash' || toID(me.ability) === 'sturdy') return null;
+    const scarf = (foe.items || []).some((x) => toID(x.id) === 'choicescarf' && x.p >= opts.threshold) && toID(foe.item) !== 'choicescarf';
+    const scarfed = { ...foe, item: 'choicescarf' };
+    const ways = [
+      { mon: foe, k: 1, how: 'por velocidad' },
+      ...(opts.tailwind ? [{ mon: foe, k: 2, how: `con Tailwind de ${opts.tailwind}` }] : []),
+      ...(scarf ? [{ mon: scarfed, k: 1, how: 'con Choice Scarf' }] : []),
+      ...(scarf && opts.tailwind ? [{ mon: scarfed, k: 2, how: `con Choice Scarf y Tailwind de ${opts.tailwind}` }] : []),
+    ];
+    const ahead = (m, way) => {
+      if (speed(way.mon) * way.k > speed(me)) return way.how;
+      const info = e.moveOf(m.id);
+      const glide = m.id === 'grassyglide' && opts.grassy && VGC.grounded(foe);
+      return info && (info.priority > 0 || glide) && !(opts.psychic && VGC.grounded(me)) ? 'por prioridad' : null;
+    };
+    for (const way of ways) {
+      const worst = top(foe.moves.filter((m) => m.p >= opts.threshold).map((m) => {
+        const how = ahead(m, way);
+        const hit = how && e.damage(way.mon, me, m.id, field);
+        return hit && hit.max >= 100 && !RECHARGE.has(hit.id) ? { ...hit, how } : null;
+      }));
+      if (worst) return worst;
+    }
+    return null;
+  }
+
+  // Why a rival usually opens, or null. My own games first, then what it carries.
+  function opens(r, past, opts) {
+    const seen = past.openers && past.openers[toID(r.name)];
+    if (seen && seen.n >= MIN_GAMES) return seen.led / seen.n >= 0.5 ? `abrió ${seen.led} de ${seen.n}` : null;
+    return OPENING_MOVES.find((id) => pOf(r, id) >= opts.threshold)
+      || Object.keys({ ...WEATHER, ...TERRAIN }).find((id) => abilityP(r, (x) => x === id) >= opts.threshold) || null;
+  }
+
+  const canProtect = (me) => toID(me.item) !== 'assaultvest' && !VGC.CHOICE.has(toID(me.item))
+    && me.moves.some((m) => VGC.PROTECT.has(toID(m)) && toID(m) !== 'endure');
+
   function cell(me, foe, rivals, j, e, opts, field) {
-    const mine = me.moves.map((m) => e.damage(me, foe, m, field)).filter(Boolean);
+    // my Earthquake meets the terrain their team brings, in every comparison
+    const at = (m) => (opts.grassy && VGC.GRASSY_HALVES.has(toID(m)) ? { ...field, terrain: 'Grassy' } : field);
+    const mine = me.moves.map((m) => e.damage(me, foe, m, at(m))).filter(Boolean);
     const theirs = foe.moves.filter((m) => m.p >= opts.threshold).map((m) => e.damage(foe, me, m.id, field)).filter(Boolean);
     const p = redirector(me, rivals, j, opts);
     const counts = (x) => !RECHARGE.has(x.id);
@@ -171,10 +223,13 @@
     const [a, b] = [speed(me), speed(foe)];
     const order = a === null || b === null || a === b ? 0 : a > b ? 1 : -1;
     const matters = out >= 0.5 || mid(taken) >= 0.5;
+    const falls = fallsFirst(me, foe, e, opts, field);
+    // down before acting, what I would have done is worth nothing
+    const value = falls ? -1 - WEIGHTS.speed : out - mid(taken) + (matters ? order * WEIGHTS.speed : 0);
     return {
-      best: top(mine), worst: top(theirs), taken, order,
+      best: top(mine), worst: top(theirs), taken, order, falls,
       known: Boolean(foe.stats && theirs.length),
-      score: foe.stats ? out - mid(taken) + (matters ? order * WEIGHTS.speed : 0) : 0,
+      score: foe.stats ? value * (foe.inferred ? WEIGHTS.inferred : 1) : 0,
     };
   }
 
@@ -251,6 +306,11 @@
     const opts = { threshold: input.threshold ?? LIKELY };
     const mine = input.mine.map((m) => myMon(m, e));
     const rivals = input.rivals.map((r) => rivalMon(r, e));
+    opts.grassy = rivals.some((r) => abilityP(r, (id) => id === 'grassysurge') >= NEAR);
+    opts.psychic = rivals.some((r) => abilityP(r, (id) => id === 'psychicsurge') >= NEAR);
+    opts.tailwind = (rivals.filter((r) => pOf(r, 'tailwind') >= opts.threshold).sort((a, b) => pOf(b, 'tailwind') - pOf(a, 'tailwind'))[0] || {}).name || null;
+    const past = input.history || { mons: {}, leads: {} };
+    const openers = rivals.map((r) => opens(r, past, opts));
     const table = (field) => mine.map((me) => rivals.map((r, j) => cell(me, r, rivals, j, e, opts, field)));
     const matrix = table();
     const mean = (row) => sum(row.map((c) => c.score)) / (row.length || 1);
@@ -283,19 +343,30 @@
       return { set, parts, score: sum(Object.values(parts)) };
     }).sort((a, b) => b.score - a.score);
 
+    // each lead pays once, for the likely opener that costs it the most
+    const dangers = mine.map((_, i) => rivals
+      .map((r, j) => ({ j, hit: matrix[i][j].falls, k: r.inferred ? WEIGHTS.inferred : 1 }))
+      .filter((x) => x.hit && openers[x.j])
+      .sort((a, b) => b.k - a.k || b.hit.max - a.hit.max)[0] || null);
+    const bare = mine.map((me) => !canProtect(me));
     const leadsOf = (set) => pairs(set)
       .filter(([a, b]) => !fire[a][b] && !fire[b][a])
-      .map((set2) => ({
-        set: set2,
-        score: sum(set2.map((i) => mean(matrix[i]) + shift[i] - (blocked(i) ? WEIGHTS.blocked : 0) - (setup[i] && fakeOuters.length ? WEIGHTS.fakeOut : 0)))
-          - areaPenalty(set2, areas),
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 2);
+      .map((set2) => {
+        const parts = {
+          average: sum(set2.map((i) => mean(matrix[i]))),
+          field: sum(set2.map((i) => shift[i])),
+          blocked: -WEIGHTS.blocked * set2.filter(blocked).length,
+          fakeOut: -WEIGHTS.fakeOut * set2.filter((i) => setup[i] && fakeOuters.length).length,
+          area: -areaPenalty(set2, areas),
+          falls: -WEIGHTS.leadFalls * sum(set2.map((i) => (dangers[i] ? dangers[i].k : 0))),
+          bare: -WEIGHTS.leadBare * sum(set2.map((i) => (dangers[i] && bare[i] ? dangers[i].k : 0))),
+        };
+        return { set: set2, parts, score: sum(Object.values(parts)) };
+      })
+      .sort((a, b) => b.score - a.score);
 
     const name = (i) => mine[i].name;
     const answers = (group, j) => group.filter((i) => matrix[i][j].score >= ANSWER).map(name);
-    const past = input.history || { mons: {}, leads: {} };
 
     // the cells that carry the choice, one per Pokémon and per rival
     function strong(set, n) {
@@ -317,13 +388,15 @@
       });
     }
 
+    const rounded = (parts) => Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round(v * 100) / 100 || 0]));
+
     function fourOut(f) {
       const fires = f.set.flatMap((i) => f.set.filter((k) => fire[i][k]).map((k) => `${fire[i][k].move} de ${name(i)} golpea a ${name(k)} x${fire[i][k].mult}`));
       const stops = f.set.filter(blocked).map((i) => `${priority[i].name} de ${name(i)}: no sirve contra objetivos en el suelo con Psychic Terrain de ${terrain.name}`);
       return {
         names: f.set.map(name),
         score: Math.round(f.score * 100) / 100,
-        parts: Object.fromEntries(Object.entries(f.parts).map(([k, v]) => [k, Math.round(v * 100) / 100 || 0])),
+        parts: rounded(f.parts),
         reasons: strong(f.set, 3),
         warnings: [...areaNotes(f.set), ...fires, ...stops].slice(0, 4),
       };
@@ -333,16 +406,21 @@
       const first = rivals.filter((_, j) => l.set.every((i) => matrix[i][j].order > 0)).map((r) => r.name);
       const worst = areas.map((a) => ({ a, max: Math.max(...l.set.map((i) => (a.hits[i] ? a.hits[i].max : 0))) })).sort((x, y) => y.max - x.max)[0];
       const fo = l.set.filter((i) => setup[i] && fakeOuters.length).map((i) => `${name(i)} con setup frente a Fake Out de ${fakeOuters.map((r) => r.name).join(', ')}`);
+      const risks = l.set.filter((i) => dangers[i]).map((i) => {
+        const { j, hit } = dangers[i];
+        return `${name(i)} cae antes de actuar: ${hit.move} de ${rivals[j].name} ${pct(hit)}, ${hit.how}${bare[i] ? '; sin Protect' : ''}`;
+      });
       const key = l.set.map((i) => toID(name(i))).sort().join('+');
       return {
         names: l.set.map(name),
         score: Math.round(l.score * 100) / 100,
+        parts: rounded(l.parts),
         reasons: [
           ...strong(l.set, 2),
           ...(worst ? [`${worst.a.move} de ${worst.a.rival}${worst.a.helper ? ' con Helping Hand' : ''}: ${l.set.filter((i) => worst.a.hits[i]).map((i) => `${pct(worst.a.hits[i])} a ${name(i)}`).join(', ')}`] : []),
           ...(first.length ? [`Los dos actúan antes que ${first.join(', ')}`] : []),
         ].slice(0, 3),
-        warnings: fo,
+        warnings: [...risks, ...fo],
         record: (past.leads && past.leads[key]) || { w: 0, l: 0, t: 0, n: 0 },
         versus: rivals.map((r) => ({ rival: r.name, ...((past.leadVs && past.leadVs[`${key}|${toID(r.name)}`]) || { n: 0 }) })).filter((x) => x.n),
       };
@@ -354,7 +432,9 @@
       four: fourOut(main),
       second: second ? fourOut(second) : null,
       ranking: fours.map((f) => ({ names: f.set.map(name), score: Math.round(f.score * 100) / 100, parts: fourOut(f).parts })),
-      leads: leadsOf(main.set).map(leadOut),
+      leads: leadsOf(main.set).slice(0, 2).map(leadOut),
+      leadRanking: leadsOf(main.set).map((l) => ({ names: l.set.map(name), score: Math.round(l.score * 100) / 100, parts: rounded(l.parts) })),
+      openers: rivals.map((r, j) => ({ rival: r.name, why: openers[j] })).filter((x) => x.why),
       threats: {
         team: rivals.filter((r, j) => r.stats && !answers(six, j).length).map((r) => r.name),
         four: rivals.filter((r, j) => r.stats && !answers(main.set, j).length).map((r) => r.name),
@@ -368,7 +448,7 @@
         cells: rivals.map((r, j) => {
           const c = matrix[i][j];
           const brief = (x) => x && { move: x.move, min: x.min, max: x.max, counted: !RECHARGE.has(x.id) };
-          return { best: brief(c.best), worst: brief(c.worst), order: c.order, score: Math.round(c.score * 100) / 100 };
+          return { best: brief(c.best), worst: brief(c.worst), order: c.order, falls: c.falls && { move: c.falls.move, min: c.falls.min, max: c.falls.max, how: c.falls.how }, score: Math.round(c.score * 100) / 100 };
         }),
       })),
       rivals: rivals.map((r) => ({ name: r.name, forme: r.forme, source: r.source, inferred: Boolean(r.inferred), speed: speed(r), known: Boolean(r.stats) })),
@@ -378,6 +458,34 @@
       })).filter((x) => x.versus.length),
       approximate: [...new Set([...mine, ...rivals].map((m) => m.ability).filter((a) => !e.modeled(a)))],
     };
+  }
+
+  const SKY = { sunnyday: 'Sun', desolateland: 'Harsh Sunshine', raindance: 'Rain', primordialsea: 'Heavy Rain', sandstorm: 'Sand', snowscape: 'Snow', snow: 'Snow' };
+  const GROUND = { grassyterrain: 'Grassy', psychicterrain: 'Psychic', electricterrain: 'Electric', mistyterrain: 'Misty' };
+
+  // The best roll of one of mine on each rival on the field, right now:
+  // [{ name, max }]. Null when any number is missing, so nothing is claimed.
+  // input: { me: { species, stats, ability, item, moves, mega, boosts, status },
+  //   ally, foes: [{ name, forme, ability, item, spread, boosts, status }], weather, terrain }
+  function reach(input, calc) {
+    const e = engine(calc);
+    const base = e.speciesOf(input.me.species);
+    if (!base || !input.foes.length) return null;
+    const me = input.me.mega ? myMon(input.me, e) : { ...input.me, forme: input.me.species, types: [...base.types] };
+    const attacks = input.me.moves.filter((id) => (e.moveOf(id) || {}).category !== 'Status');
+    if (!attacks.length) return null;
+    const field = { weather: SKY[toID(input.weather)], terrain: GROUND[toID(input.terrain)] };
+    const alone = input.foes.length === 1;
+    const out = [];
+    for (const raw of input.foes) {
+      const foe = rivalMon(raw, e);
+      const all = attacks.map((id) => e.damage(me, foe, id, field));
+      if (all.some((x) => !x)) return null;
+      // the calculator always takes the area reduction in doubles
+      const whole = (x) => alone && (x.target === 'allAdjacentFoes' || (x.target === 'allAdjacent' && !input.ally));
+      out.push({ name: raw.name, max: Math.max(...all.map((x) => (whole(x) ? (x.max * 4) / 3 : x.max))) });
+    }
+    return out;
   }
 
   // The likely set of a rival from the same sources as the panel. `entry` fields
@@ -392,7 +500,7 @@
       usage: chosen, history: entry.history, stab: entry.stab, historyK, usageLabel,
     });
     // without any public data nor history, STAB attacks stand in, and it is told
-    const inferred = !chosen && !ots;
+    const inferred = !chosen && !ots && !(entry.history && entry.history.n);
     const moves = est.moves.length ? est.moves : (entry.stab || []).map((m) => ({ id: toID(m.name), p: m.pct / 100 }));
     const abilities = isMega ? (chosen.abilities || []).map((a) => ({ id: toID(a.name), p: a.pct / 100 })) : est.abilities;
     const first = (list) => (list[0] ? list[0].name || list[0].id : null);
@@ -404,13 +512,14 @@
       abilities: abilities.map((a) => ({ id: a.id, p: a.p })),
       ability: first(abilities),
       item: first(est.items),
+      items: (isMega ? [] : est.items).map((x) => ({ id: x.id, p: x.p })),
       spread: est.spreads[0] ? { nature: est.spreads[0].nature, sp: est.spreads[0].sp } : null,
     };
   }
 
   // My record per Pokémon and per lead against each species the rival brought.
   function pastRecords(records) {
-    const out = { mons: {}, leads: {}, leadVs: {} };
+    const out = { mons: {}, leads: {}, leadVs: {}, openers: {} };
     const add = (table, key, result) => {
       const r = (table[key] = table[key] || { w: 0, l: 0, t: 0, n: 0 });
       r[{ win: 'w', loss: 'l' }[result] || 't'] += 1;
@@ -420,7 +529,13 @@
       const lead = leadOf(r);
       const key = lead.map(toID).sort().join('+');
       if (lead.length === 2) add(out.leads, key, r.result);
+      const opened = leadOf(r, r.mySide === 'p1' ? 'p2' : 'p1').map(toID);
       for (const foe of r.rivalFour || []) {
+        if (opened.length === 2) {
+          const seen = (out.openers[toID(foe)] = out.openers[toID(foe)] || { led: 0, n: 0 });
+          seen.n += 1;
+          if (opened.includes(toID(foe))) seen.led += 1;
+        }
         for (const m of r.myFour || []) add(out.mons, `${toID(m)}|${toID(foe)}`, r.result);
         if (lead.length === 2) add(out.leadVs, `${key}|${toID(foe)}`, r.result);
       }
@@ -428,14 +543,14 @@
     return out;
   }
 
-  // The two I sent first, from the log.
-  function leadOf(record) {
+  // The two a side sent first, mine by default, from the log.
+  function leadOf(record, side = record.mySide) {
     const out = new Map();
     for (const line of String(record.log || '').split('\n')) {
       if (line.startsWith('|turn|')) break;
       const [, kind, actor, details] = line.split('|');
       const slot = (actor || '').slice(0, 3);
-      if (kind === 'switch' && slot.startsWith(record.mySide) && !out.has(slot)) out.set(slot, details.split(',')[0]);
+      if (kind === 'switch' && slot.startsWith(side) && !out.has(slot)) out.set(slot, details.split(',')[0]);
     }
     return [...out.values()];
   }
@@ -452,5 +567,5 @@
     };
   }
 
-  Object.assign(VGC, { advise, rivalSet, pastRecords, leadOf, adviceOutcome, inferSpread, statsOf, ADVISOR_WEIGHTS: WEIGHTS });
+  Object.assign(VGC, { advise, reach, rivalSet, pastRecords, leadOf, adviceOutcome, inferSpread, statsOf, ADVISOR_WEIGHTS: WEIGHTS });
 })();

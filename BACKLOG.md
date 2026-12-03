@@ -37,8 +37,15 @@ Hallazgos de la fase en vivo que no se tocaron. Nada de esto está en el código
 - Cuando haya 10 o más partidas con recomendación registrada, revisar el test `todo` de
   rival5 y los pesos de `lib/advisor.js` con los datos de `coach report` (seguir contra
   ignorar). Hasta entonces los pesos no se tocan y se evalúa un solo set por rival.
+- "Caigo antes de actuar" usa la tirada máxima y no mira el orden del Tailwind rival (si yo
+  debilito antes a quien lo pone), mi propia prioridad ni Trick Room en la velocidad.
+- Solo hay asimetría en contra: si yo debilito antes de que el rival actúe, su daño aún resta.
+- La caída de SpA tras Overheat y Draco Meteor no cuenta.
+- El terreno de Grassy Surge baja mi Earthquake, no el del rival; para el resto, clima y
+  terreno siguen contando a medias en `field`.
 
 ## Avisos en los botones
+- El daño del aviso de setup no cuenta Reflect, Light Screen ni Aurora Veil.
 - La Mega marcada en el menú antes de atacar no cambia tipos ni habilidad del aviso.
 - Gravity no se sigue: un rival volador bajo Gravity se trata como fuera del suelo.
 - La redirección solo marca ataques; Will-O-Wisp y Parting Shot también se redirigen.

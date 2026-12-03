@@ -13,7 +13,7 @@
     .adv table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 10.5px; margin-top: 6px; }
     .adv th { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px; font-size: 10px; }
     .adv td { border: 1px solid var(--ln); text-align: center; padding: 1px; } .adv td small { display: block; }
-    .adv td.good { background: var(--tr); box-shadow: inset 0 0 0 1px var(--grn); } .adv td.bad { background: var(--redb); }
+    .adv td.good { background: var(--tr); box-shadow: inset 0 0 0 1px var(--grn); } .adv td.bad { background: var(--redb); } .adv td.guess { border-style: dashed; opacity: .75; }
     .adv details > summary { color: var(--dim); } .adv details > summary::before { content: '▸ '; } .adv details[open] > summary::before { content: '▾ '; }`;
 
   VGC.adviceView = function adviceView(advice, el, open) {
@@ -59,17 +59,18 @@
     const summary = el('summary', '', 'Matriz');
     summary.addEventListener('click', () => open.set('advice:matrix', !more.open));
     const range = (x) => (x ? `${Math.round(x.min)}-${Math.round(x.max)}${x.counted ? '' : '*'}` : '?');
-    const table = el('table', '', el('tr', '', el('th'), ...advice.rivals.map((r) => el('th', '', r.name))));
+    const table = el('table', '', el('tr', '', el('th'), ...advice.rivals.map((r) => el('th', '', `${r.name}${r.inferred ? ' ?' : ''}`))));
     for (const row of advice.matrix) {
-      table.append(el('tr', '', el('th', '', row.name), ...row.cells.map((c) => {
-        const bad = c.worst && c.worst.max >= 100;
+      table.append(el('tr', '', el('th', '', row.name), ...row.cells.map((c, j) => {
+        const guess = advice.rivals[j].inferred;
+        const bad = c.falls || (c.worst && c.worst.max >= 100);
         const good = !bad && c.best && c.worst && c.best.min >= 50 && c.worst.max < 50;
-        const td = el('td', bad ? 'bad' : good ? 'good' : '', el('b', '', range(c.best)), el('small', '', range(c.worst)), el('small', '', c.order > 0 ? '▲' : c.order < 0 ? '▼' : '='));
-        td.title = `${c.best ? c.best.move : 'sin daño'} / ${c.worst ? c.worst.move : 'sin datos'}`;
+        const td = el('td', `${bad ? 'bad' : good ? 'good' : ''}${guess ? ' guess' : ''}`.trim(), el('b', '', range(c.best)), el('small', '', range(c.worst)), el('small', '', `${c.order > 0 ? '▲' : c.order < 0 ? '▼' : '='}${c.falls ? ' ✕' : ''}`));
+        td.title = `${c.best ? c.best.move : 'sin daño'} / ${c.worst ? c.worst.move : 'sin datos'}${c.falls ? `; caigo antes de actuar: ${c.falls.move}, ${c.falls.how}` : ''}${guess ? '; STAB inferido, pesa la mitad' : ''}`;
         return td;
       })));
     }
-    more.append(summary, table, el('small', '', 'Arriba mi mejor daño %, abajo el peor que recibo. ▲ actúo antes, ▼ después. * obliga a recargar: no cuenta en la puntuación.'));
+    more.append(summary, table, el('small', '', 'Arriba mi mejor daño %, abajo el peor que recibo. ▲ actúo antes, ▼ después. ✕ caigo de un golpe antes de actuar. ? STAB inferido: pesa la mitad. * obliga a recargar: no cuenta en la puntuación.'));
     parts.push(box('', more, el('small', '', 'Es una sugerencia: no elige por ti.')));
     return parts;
   };

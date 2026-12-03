@@ -46,6 +46,12 @@ test('saving twice counts and exports once, and keeps my request', async () => {
   assert.deepStrictEqual(data['battle:b1'].request.last, { x: 1 });
 });
 
+test('the damage of my attacks answers from the background', async () => {
+  const flat = { hp: 180, atk: 120, def: 120, spa: 120, spd: 120, spe: 120 };
+  const out = await handler({ type: 'reach', me: { species: 'Garchomp', stats: flat, ability: 'roughskin', item: '', moves: ['dragonclaw'] }, foes: [{ name: 'Heatran', forme: 'Heatran' }] });
+  assert.ok(out.length === 1 && out[0].max > 0 && out[0].max < 100);
+});
+
 test('concurrent saves do not lose history', async () => {
   await Promise.all(['b2', 'b3', 'b4'].map((id) => handler({ type: 'save', record: record(id, null), filename: id })));
   assert.strictEqual(data.history.species.heatran.n, 4);

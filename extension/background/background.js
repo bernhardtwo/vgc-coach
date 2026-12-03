@@ -101,7 +101,7 @@
     const past = Object.keys(all).filter((k) => k.startsWith('battle:') && k !== `battle:${room}`).map((k) => all[k]);
     const advice = VGC.advise({ mine, rivals: sets, history: VGC.pastRecords(past), threshold }, globalThis.SmogonCalc);
     const kept = {
-      version: 1,
+      version: 2, // 2: falls before acting, inferred STAB at half, openers
       four: advice.four.names,
       second: advice.second && advice.second.names,
       leads: advice.leads.map((l) => l.names),
@@ -117,6 +117,7 @@
     if (msg.type === 'import-history') return serial(() => mergeHistory(msg));
     if (msg.type === 'lookup') return lookup(msg);
     if (msg.type === 'advise') return advise(msg);
+    if (msg.type === 'reach') return Promise.resolve(VGC.reach(msg, globalThis.SmogonCalc));
     return undefined;
   });
 })();
