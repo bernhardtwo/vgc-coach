@@ -133,6 +133,12 @@ def parse_actor(token: str) -> tuple[str, str, str]:
     return position[:2], position, name
 
 
+def parse_hp(token: str) -> tuple[int, int]:
+    """`"50/100y"` -> `(50, 100)`. The letter is the colour of the bar."""
+    cur, top = token.split("/")
+    return int(cur), int(top.rstrip("gyr"))
+
+
 def parse_sheet(packed: str) -> list[SheetEntry]:
     """Unpack a packed team: ``name|species|item|ability|moves|nature|...`` per
     Pokémon, joined by ``]``. Names come squashed ("FakeOut") and are respaced."""
