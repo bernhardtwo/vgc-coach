@@ -127,6 +127,8 @@ npm run build    # web-ext-artifacts/vgc-coach-live.xpi
 
 **Reading the panel.** A closed row shows the rival's speed (a range when the spread is unknown) and one mark per Pokémon of mine on the field: ▲ it acts first, ▼ it acts later, ≈ it depends on its spread. Boosts, Tailwind, Trick Room and known items count. Badges (Fake Out, redirection, Tailwind, Trick Room, Commander) appear once revealed or above a threshold (30% by default, under "Ajustes", next to animated or static sprites). Fake Out is solid on its first active turn, dashed while it waits on the bench, and crossed out under Psychic Terrain. After a reveal, move odds treat moves as independent and condition on a set of four.
 
+**Marks on my own buttons.** Move and target buttons get a note with the reason not to use them: red when it has no effect, dashed red when it fails against one rival only, amber when it is possible but a bad idea. Likely abilities (80% or more) are amber with their share; only certain ones are red. Marks never block a click, and "Ajustes" turns the amber ones off. The rules are pure functions in `lib/warnings.js`; only `content/move-marks.js` touches the Showdown buttons.
+
 **Install in Zen, permanent.** Zen 1.24.3b is built with `MOZ_REQUIRE_SIGNING: false`, so it accepts the unsigned package:
 
 1. `npm run build`.

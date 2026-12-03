@@ -120,13 +120,16 @@
       option.value = value;
       spriteSelect.append(option);
     }
+    const amber = el('input');
+    amber.type = 'checkbox';
+    amber.className = 'amber';
     const fileInput = el('input');
     fileInput.type = 'file';
     fileInput.accept = '.json';
     fileInput.style.display = 'none';
     const importBtn = el('button', '', 'Importar historial');
     importBtn.title = 'Archivo de coach export-history';
-    const settingsBox = el('div', 'settings', el('label', '', 'Umbral de badges % ', threshold), el('label', '', 'Peso del prior (k) ', historyK), el('label', '', 'Sprites ', spriteSelect), importBtn, fileInput);
+    const settingsBox = el('div', 'settings', el('label', '', 'Umbral de badges % ', threshold), el('label', '', 'Peso del prior (k) ', historyK), el('label', '', 'Sprites ', spriteSelect), el('label', '', 'Avisos ámbar en mis botones ', amber), importBtn, fileInput);
     const body = el('div', 'body');
     const box = el('div', 'panel', head, settingsBox, body);
     root.append(style, box);
@@ -200,6 +203,7 @@
       historyK.value = value;
       onSettings({ historyK: value });
     });
+    amber.addEventListener('change', () => onSettings({ amber: amber.checked }));
     importBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
       if (fileInput.files[0]) onImport(fileInput.files[0]);
@@ -399,6 +403,7 @@
       if (root.activeElement !== threshold) threshold.value = vm.settings.threshold;
       if (root.activeElement !== historyK) historyK.value = vm.settings.historyK;
       spriteSelect.value = vm.settings.sprites;
+      amber.checked = vm.settings.amber;
       const scroll = body.scrollTop;
       const parts = [];
       if (noticeText) parts.push(el('div', 'info notice', noticeText));

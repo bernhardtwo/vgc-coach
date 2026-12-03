@@ -1,0 +1,101 @@
+{
+ "version": 1,
+ "id": "battle-gen9championsvgc2026regmd-1000000005",
+ "date": "2026-12-03T02:48:59.000Z",
+ "format": "gen9championsvgc2026regmd",
+ "formatName": "[Gen 9 Champions] VGC 2026 Reg M-D",
+ "mySide": "p2",
+ "me": {
+  "name": "bernhardtwo",
+  "rating": {
+   "before": 1050,
+   "after": 1030
+  }
+ },
+ "rival": {
+  "name": "rival5",
+  "rating": {
+   "before": 1150,
+   "after": 1170
+  }
+ },
+ "result": "loss",
+ "forfeit": false,
+ "turns": 4,
+ "ots": false,
+ "myTeam": {
+  "source": "poke",
+  "sets": [
+   {
+    "species": "Latias"
+   },
+   {
+    "species": "Sinistcha"
+   },
+   {
+    "species": "Incineroar"
+   },
+   {
+    "species": "Heatran"
+   },
+   {
+    "species": "Archaludon"
+   },
+   {
+    "species": "Garchomp"
+   }
+  ]
+ },
+ "myFour": [
+  "Latias",
+  "Incineroar",
+  "Garchomp",
+  "Sinistcha"
+ ],
+ "rivalFour": [
+  "Sylveon",
+  "Indeedee-F"
+ ],
+ "rivalSix": [
+  "Manectric",
+  "Glimmora",
+  "Sylveon",
+  "Indeedee-F",
+  "Tatsugiri",
+  "Dondozo"
+ ],
+ "rivalSets": [
+  {
+   "species": "Sylveon",
+   "brought": true,
+   "ots": false,
+   "moves": [
+    "Hyper Voice"
+   ],
+   "item": null,
+   "ability": null,
+   "abilitySource": null,
+   "nature": null,
+   "formes": []
+  },
+  {
+   "species": "Indeedee-F",
+   "brought": true,
+   "ots": false,
+   "moves": [
+    "Helping Hand",
+    "Follow Me"
+   ],
+   "item": "Rocky Helmet",
+   "ability": "Psychic Surge",
+   "abilitySource": "revealed",
+   "nature": null,
+   "formes": []
+  }
+ ],
+ "request": {
+  "preview": null,
+  "last": null
+ },
+ "log": "|init|battle\n|title|rival5 vs. bernhardtwo\n|j|☆rival5\n|j|☆bernhardtwo\n\n|t:|1796266139\n|gametype|doubles\n|player|p1|rival5|1|1150\n|player|p2|bernhardtwo|101|1050\n|gen|9\n|tier|[Gen 9 Champions] VGC 2026 Reg M-D\n|rated|\n|rule|Species Clause: Limit one of each Pokemon\n|rule|Item Clause: Limit 1 of each item\n|clearpoke\n|poke|p1|Manectric, L50, M|\n|poke|p1|Glimmora, L50, F, shiny|\n|poke|p1|Sylveon, L50, M, shiny|\n|poke|p1|Indeedee-F, L50, F|\n|poke|p1|Tatsugiri, L50, M|\n|poke|p1|Dondozo, L50, F|\n|poke|p2|Latias, L50, F, shiny|\n|poke|p2|Sinistcha, L50|\n|poke|p2|Incineroar, L50, M|\n|poke|p2|Heatran, L50, F|\n|poke|p2|Archaludon, L50, F|\n|poke|p2|Garchomp, L50, M|\n|teampreview|4\nbernhardtwo has agreed to open team sheets.\n|\n|t:|1796266195\n|teamsize|p1|4\n|teamsize|p2|4\n|start\n|switch|p1a: Sylveon|Sylveon, L50, M, shiny|100/100\n|switch|p1b: Indeedee|Indeedee-F, L50, F|100/100\n|switch|p2a: Latias|Latias, L50, F, shiny|175/175\n|switch|p2b: Sinistcha|Sinistcha, L50|178/178\n|-fieldstart|move: Psychic Terrain|[from] ability: Psychic Surge|[of] p1b: Indeedee\n|turn|1\n|\n|t:|1796266224\n|detailschange|p2a: Latias|Latias-Mega, L50, F, shiny\n|-mega|p2a: Latias|Latias|Latiasite\n|move|p1b: Indeedee|Helping Hand|p1a: Sylveon\n|-singleturn|p1a: Sylveon|Helping Hand|[of] p1b: Indeedee\n|move|p2a: Latias|Protect|p2a: Latias\n|-singleturn|p2a: Latias|Protect\n|move|p2b: Sinistcha|Matcha Gotcha|p1a: Sylveon|[spread] p1a,p1b\n|-damage|p1a: Sylveon|82/100\n|-damage|p1b: Indeedee|77/100\n|move|p1a: Sylveon|Hyper Voice|p2b: Sinistcha|[spread] p2b\n|-activate|p2a: Latias|move: Protect\n|-damage|p2b: Sinistcha|0 fnt\n|faint|p2b: Sinistcha\n|\n|upkeep\n|\n|t:|1796266243\n|switch|p2b: Garchomp|Garchomp, L50, M|185/185\n|turn|2\n|\n|t:|1796266252\n|move|p1b: Indeedee|Follow Me|p1b: Indeedee\n|-singleturn|p1b: Indeedee|move: Follow Me\n|move|p2b: Garchomp|Earthquake|p1a: Sylveon|[spread] p1a,p1b\n|-immune|p2a: Latias|[from] ability: Levitate\n|-damage|p1a: Sylveon|35/100\n|-damage|p1b: Indeedee|38/100\n|move|p2a: Latias|Steel Wing|p1b: Indeedee\n|-damage|p1b: Indeedee|17/100\n|-damage|p2a: Latias|146/175|[from] item: Rocky Helmet|[of] p1b: Indeedee\n|move|p1a: Sylveon|Hyper Voice|p2b: Garchomp|[spread] p2a,p2b\n|-supereffective|p2a: Latias|1\n|-supereffective|p2b: Garchomp|1\n|-damage|p2a: Latias|0 fnt\n|-damage|p2b: Garchomp|0 fnt\n|faint|p2a: Latias\n|faint|p2b: Garchomp\n|\n|upkeep\n|\n|t:|1796266274\n|switch|p2b: Incineroar|Incineroar, L50, M|202/202\n|-ability|p2b: Incineroar|Intimidate|boost\n|-unboost|p1a: Sylveon|atk|1\n|-unboost|p1b: Indeedee|atk|1\n|turn|3\n|\n|t:|1796266280\n|move|p2b: Incineroar|Fake Out|p1a: Sylveon\n|-activate|p1a: Sylveon|move: Psychic Terrain\n|move|p1b: Indeedee|Follow Me|p1b: Indeedee\n|-singleturn|p1b: Indeedee|move: Follow Me\n|move|p1a: Sylveon|Hyper Voice|p2b: Incineroar\n|-damage|p2b: Incineroar|79/202\n|\n|-heal|p2b: Incineroar|91/202|[from] item: Leftovers\n|upkeep\n|turn|4\n|\n|t:|1796266288\n|move|p1b: Indeedee|Follow Me|p1b: Indeedee\n|-singleturn|p1b: Indeedee|move: Follow Me\n|move|p2b: Incineroar|Darkest Lariat|p1b: Indeedee\n|-supereffective|p1b: Indeedee|1\n|-damage|p1b: Indeedee|0 fnt\n|-damage|p2b: Incineroar|58/202|[from] item: Rocky Helmet|[of] p1b: Indeedee\n|faint|p1b: Indeedee\n|move|p1a: Sylveon|Hyper Voice|p2b: Incineroar\n|-damage|p2b: Incineroar|0 fnt\n|faint|p2b: Incineroar\n|\n|win|rival5\n|raw|rival5's rating: 1150 &rarr; <strong>1170</strong><br />(+20 for winning)\n|raw|bernhardtwo's rating: 1050 &rarr; <strong>1030</strong><br />(-20 for losing)"
+}

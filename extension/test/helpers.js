@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-for (const f of ['ids', 'battle', 'probs', 'types', 'speed', 'alerts', 'logger', 'history']) require(`../lib/${f}.js`);
+for (const f of ['ids', 'battle', 'probs', 'types', 'speed', 'alerts', 'warnings', 'logger', 'history']) require(`../lib/${f}.js`);
 
 const FIXTURE = path.join(__dirname, '../../tests/fixtures/regmd-bernhardtwo-rival1.html');
 const ROOM = 'battle-gen9championsvgc2026regmd-1';
@@ -14,6 +14,7 @@ function fixtureLines() {
 
 const FIXTURE2 = path.join(__dirname, '../../tests/fixtures/regmd-bernhardtwo-rival2.json');
 const rival2Lines = () => JSON.parse(fs.readFileSync(FIXTURE2, 'utf8')).log.split('\n');
+const savedLines = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, `../../tests/fixtures/regmd-bernhardtwo-rival${n}.json`), 'utf8')).log.split('\n');
 const until = (lines, turn) => lines.slice(0, lines.indexOf(`|turn|${turn}`) + 1);
 
 // my real stats of that game, copied by hand: requests are not in the fixture
@@ -35,4 +36,4 @@ function battle(lines, room = ROOM) {
   return store.accept({ type: 'battle', room, lines });
 }
 
-module.exports = { VGC: globalThis.VGC, fixtureLines, battle, ROOM, rival2Lines, until, RIVAL2_REQUEST };
+module.exports = { VGC: globalThis.VGC, fixtureLines, battle, ROOM, rival2Lines, savedLines, until, RIVAL2_REQUEST };

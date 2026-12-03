@@ -10,7 +10,7 @@
   let current = null;
   let spectatorSide = 'p2';
   let scheduled = false;
-  let settings = { threshold: 30, sprites: 'ani', historyK: 3 };
+  let settings = { threshold: 30, sprites: 'ani', historyK: 3, amber: true };
 
   function dexQuery(query) {
     let reply = null;
@@ -20,6 +20,8 @@
     document.removeEventListener('vgc-coach:dex-reply', onReply);
     return reply;
   }
+
+  const marks = VGC.createMoveMarks({ onControls: () => schedule() });
 
   const panel = VGC.createPanel({
     onSelect: (room) => {
@@ -94,6 +96,7 @@
       const req = battle.mine(mon);
       const s = dex && dex.species[plain(mon.forme)];
       const info = {
+        mon,
         name: mon.forme,
         types: s ? s.types : [],
         ability: req ? req.ability || req.baseAbility : mon.ability,
@@ -250,9 +253,85 @@
       banner: VGC.banner(battle, side),
       sprites: (dex && dex.sprites) || {},
       settings,
+      actives,
       rows,
       names,
     };
+  }
+
+  // Everything the rules need about one of my moves, as plain data.
+  function warningsFor(battle, vm, controls) {
+    const foes = vm.rows
+      .filter((r) => r.mon.active && !r.mon.fainted && r.forme)
+      .map((r) => {
+        const m = r.mon;
+        return {
+          loc: battle.posOf(m) === `${vm.side}a` ? 1 : 2,
+          name: plain(m.forme),
+          types: r.forme.types,
+          abilities: m.abilityForeign || m.transformed ? [] : r.abilities.map((a) => ({ ...a, name: dexName(vm.names, 'abilities', a) })),
+          item: m.itemGone || m.itemForeign ? null : m.ots ? m.ots.item : m.item,
+          status: m.status,
+          moves: r.est.moves.map((x) => ({ ...x, ...((vm.names && vm.names.moves[x.name || x.id]) || {}) })),
+        };
+      });
+    const req = battle.requests.last;
+    const wanted = [...controls.moves, ...(controls.target ? [controls.target] : [])];
+    const infos = dexQuery({ format: battle.formatId, moves: [...new Set(wanted.map((w) => w.move))], chart: true });
+    return ({ slot, move }) => {
+      const info = infos && infos.moves[move];
+      const active = (n) => {
+        const mon = battle.active[battle.mySide + 'ab'[n]];
+        return mon && !mon.fainted ? mon : null;
+      };
+      const mon = active(slot);
+      const mine = mon && vm.actives.find((a) => a.mon === mon);
+      if (!info || !info.type || !mine || !mine.types.length || !foes.length || !infos.chart) return null;
+      const mate = active(1 - slot);
+      const ally = mate && vm.actives.find((a) => a.mon === mate && a.types.length);
+      const asked = req && req.active && req.active[slot] && req.active[slot].moves.find((m) => toID(m.id || m.move) === toID(move));
+      const others = Object.values(battle.active).filter((m) => m && m !== mon && !m.fainted);
+      const used = VGC.moveType(move, info.type, {
+        species: plain(mon.forme),
+        types: mine.types,
+        ability: mine.ability,
+        item: mine.item,
+        weather: battle.field.weather && battle.field.weather.id,
+        terrain: battle.field.terrain && battle.field.terrain.id,
+        others: others.map((m) => m.formeAbilities[m.forme] || (m.forme === m.species ? m.ability : null)),
+      });
+      return VGC.moveWarnings({
+        me: {
+          types: mine.types, ability: mine.ability, item: mine.item, status: mon.status, hpPct: mon.hp && mon.hp.pct,
+          acted: mon.acted, lastMove: mon.lastMove, protectedTurn: mon.protectedTurn,
+        },
+        ally: ally || null,
+        foes,
+        move: { ...info, id: toID(move), type: used.type, disabled: Boolean(asked && asked.disabled) },
+        field: { terrain: battle.field.terrain && battle.field.terrain.id },
+        chart: infos.chart,
+        turn: battle.turn,
+        threshold: settings.threshold / 100,
+        showAmber: settings.amber,
+      });
+    };
+  }
+
+  const dexName = (names, table, r) => (names && names[table][r.name || r.id] && names[table][r.name || r.id].name) || r.name || r.id;
+
+  function markButtons(battle, vm) {
+    if (!battle.mySide || battle.ended || !vm.dexReady) return;
+    const controls = marks.read(battle.room);
+    if (!controls || (!controls.moves.length && !controls.target)) return;
+    const of = warningsFor(battle, vm, controls);
+    const target = controls.target && of(controls.target);
+    marks.apply(battle.room, {
+      moves: (slot, move) => {
+        const w = of({ slot, move });
+        return w && w.move;
+      },
+      targets: target ? target.targets : {},
+    });
   }
 
   function label(b) {
@@ -266,6 +345,7 @@
     if (!battle || (!battle.team.p1.length && !battle.team.p2.length)) return;
     const vm = viewModel(battle);
     panel.render(vm);
+    markButtons(battle, vm);
     if (!vm.dexReady) setTimeout(schedule, 1500);
   }
 

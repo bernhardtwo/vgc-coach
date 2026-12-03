@@ -22,6 +22,12 @@ Hallazgos de la fase en vivo que no se tocaron. Nada de esto está en el código
 - El daño esperado usa el spread más usado aunque la evidencia lo descarte: Rillaboom
   de rival4 hizo 64 y 66 con esperado 74-88, y su Brave 5 Atk ya tenía 99,8%.
 
+## Avisos en los botones
+- La Mega marcada en el menú antes de atacar no cambia tipos ni habilidad del aviso.
+- Gravity no se sigue: un rival volador bajo Gravity se trata como fuera del suelo.
+- La redirección solo marca ataques; Will-O-Wisp y Parting Shot también se redirigen.
+- Sin avisos para Armor Tail, Queenly Majesty, Dazzling ni Prankster contra Siniestro.
+
 ## Detectores
 - "Lead de setup contra Fake Out": falso positivo contra rival4, donde Latias usó
   Protect en T1, la respuesta correcta. No marcar el lead si el Pokémon de setup usó

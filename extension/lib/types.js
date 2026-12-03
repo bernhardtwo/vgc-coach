@@ -85,5 +85,5 @@
     }, 1);
   }
 
-  Object.assign(VGC, { matchups, moveType, effectiveness });
+  Object.assign(VGC, { ABILITY_IMMUNITY, matchups, moveType, effectiveness });
 })();
