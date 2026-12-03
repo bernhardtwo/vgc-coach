@@ -1,6 +1,6 @@
 {
   "name": "vgc-coach-extension",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "description": "Firefox/Zen overlay and battle logger for vgc-coach.",
   "scripts": {
