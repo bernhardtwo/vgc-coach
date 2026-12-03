@@ -9,7 +9,6 @@
   const HITS = 4; // the last one stands for "4 or more"
   const SURE = 0.8;
   const THREAT = 0.3;
-  const SHOWN = 0.05;
   const AREA = new Set(['allAdjacent', 'allAdjacentFoes']);
   const AIMED = new Set(['normal', 'any', 'adjacentFoe']);
   // damage that depends on what already happened this turn
@@ -192,12 +191,6 @@
     return Math.min(100, Math.round(acc));
   }
 
-  // "OHKO 31%": the fewest hits with a real chance, and that chance.
-  function hitsToKO(ko) {
-    const n = ko.findIndex((p) => p >= SHOWN);
-    return n < 0 || n === HITS - 1 ? { n: HITS, p: null } : { n: n + 1, p: ko[n] };
-  }
-
   const charges = (id, me, weather) => Boolean(CHARGE[id]) && me.preparing !== id && toID(me.item) !== 'powerherb' && !CHARGE[id].includes(weather);
 
   function redirectorOf(me, move, foe, foes) {
@@ -215,7 +208,10 @@
       const hitsAlly = move.target === 'allAdjacent' && Boolean(ally);
       const whole = area && foes.length + (hitsAlly ? 1 : 0) === 1;
       const charge = charges(move.id, me, env.weather);
-      const out = { id: move.id, area, charge, usable: !move.disabled && !charge, targets: [], ally: null };
+      const used = VGC.moveType(move.id, info.type, {
+        species: me.forme, types: me.types, ability: me.ability, item: me.item, weather: env.weather || '', terrain: env.terrain || '',
+      });
+      const out = { id: move.id, used, area, charge, usable: !move.disabled && !charge, targets: [], ally: null };
       for (const foe of foes) {
         const acc = accuracyOf(move, me, foe, env.weather);
         const row = { loc: foe.loc, name: foe.name, acc, source: foe.source, state: null };
@@ -342,5 +338,5 @@
     return { slots: mine.map((me, i) => ({ slot: me.slot, moves: results[i] })), fakeOut: input.turn === 0 ? null : fakeOut(e, mine, foes, hyps, results, env) };
   }
 
-  Object.assign(VGC, { insights, koChances, hitsToKO, accuracyOf });
+  Object.assign(VGC, { insights, koChances, accuracyOf });
 })();

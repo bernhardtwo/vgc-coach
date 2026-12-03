@@ -31,6 +31,7 @@
     small, .dim { color: var(--dim); }
     .terrain { background: var(--terrain); } .weather { background: var(--weather); } .trickroom { background: var(--room); }
     .tailwind-rival, .tailwind-mine { background: var(--wind); }
+    .fakeout { background: var(--wind); }
     .m { border-top: 1px solid var(--ln); }
     .active { box-shadow: inset 4px 0 var(--bar); }
     summary { list-style: none; cursor: pointer; } summary::-webkit-details-marker { display: none; }
@@ -422,6 +423,7 @@
         flip.addEventListener('click', onFlip);
         parts.push(el('div', 'info', 'Espectador (no se registra) ', flip));
       }
+      if (vm.fakeOut) parts.push(el('div', 'bn fakeout', el('b', '', `Fake Out de ${vm.fakeOut.by}`), el('small', '', vm.fakeOut.full)));
       for (const b of vm.banner) {
         const turns = b.turns ? ` ${b.turns} turno${b.turns === '1' ? '' : 's'}` : '';
         parts.push(el('div', `bn ${b.kind}`, el('b', '', b.name), turns, b.note ? el('small', '', b.note) : null));

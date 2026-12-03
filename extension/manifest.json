@@ -44,6 +44,7 @@
         "lib/logger.js",
         "content/advice-view.js",
         "content/panel.js",
+        "content/insight-view.js",
         "content/move-marks.js",
         "content/main.js"
       ],

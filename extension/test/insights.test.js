@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { VGC } = require('./helpers.js');
 require('../vendor/smogon-calc.js');
+require('../content/insight-view.js');
 
 const calc = globalThis.SmogonCalc;
 const e = VGC.engine(calc);

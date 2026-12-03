@@ -115,6 +115,7 @@
               basePower: m.basePower,
               priority: m.priority,
               target: m.target,
+              accuracy: m.accuracy,
             }))),
           sprites: collect(q.sprites, (n) => sprites(n, q.animated)),
           chart: q.chart ? typeChart() : null,
