@@ -66,5 +66,17 @@
     return added;
   }
 
-  Object.assign(VGC, { emptyHistory, addSightings, importHistory });
+  // The results of a `coach export-history` file that are not in `games` yet:
+  // what the advisor needs of each battle, without its log.
+  function importGames(games, data) {
+    let added = 0;
+    for (const [id, g] of Object.entries((data && data.games) || {})) {
+      if (!/^battle-[a-z0-9-]+$/.test(id) || games[id] || !g || !['win', 'loss', 'tie'].includes(g.result)) continue;
+      games[id] = { result: g.result, myFour: strings(g.myFour), myLead: strings(g.myLead), rivalFour: strings(g.rivalFour), rivalLead: strings(g.rivalLead) };
+      added += 1;
+    }
+    return added;
+  }
+
+  Object.assign(VGC, { importGames, emptyHistory, addSightings, importHistory });
 })();

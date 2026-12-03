@@ -588,8 +588,9 @@ def save_review(db: sqlite3.Connection, battle_id: str, report: CoachReport) -> 
 
 
 def export_history(db: sqlite3.Connection) -> dict:
-    """Rival sets seen per battle, in the format the extension imports. It merges
-    by battle id, so importing twice or after a new game counts nothing twice."""
+    """Rival sets seen and the result of each battle, with both fours and leads, in
+    the format the extension imports. It merges by battle id, so importing twice or
+    after a new game counts nothing twice."""
     sightings: dict[str, list[dict]] = {}
     for r in db.execute("SELECT * FROM rival_sets ORDER BY battle_id, rowid"):
         sightings.setdefault(r["battle_id"], []).append(
@@ -605,4 +606,19 @@ def export_history(db: sqlite3.Connection) -> dict:
                 "formes": json.loads(r["formes"]),
             }
         )
-    return {"version": 1, "kind": "vgc-coach-history", "sightings": sightings}
+    games = {
+        r["id"]: {
+            "result": r["result"],
+            "myFour": json.loads(r["my_four"] or "[]"),
+            "myLead": json.loads(r["my_lead"] or "[]"),
+            "rivalFour": json.loads(r["rival_four"] or "[]"),
+            "rivalLead": json.loads(r["rival_lead"] or "[]"),
+        }
+        for r in db.execute("SELECT * FROM battles ORDER BY date, id")
+    }
+    return {
+        "version": 2,
+        "kind": "vgc-coach-history",
+        "sightings": sightings,
+        "games": games,
+    }

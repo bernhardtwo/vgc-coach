@@ -22,6 +22,7 @@ function page(lookup, { dex = true, stored = {} } = {}) {
     runtime: {
       sendMessage: async (m) => {
         sent.push(m);
+        if (m.type === 'advise') return w.advise ? w.advise(m) : null;
         return m.type === 'lookup' ? lookup : { saved: true, exported: true, count: 0 };
       },
     },
@@ -295,4 +296,45 @@ test('the panel mixes the Megas and, after |-mega|, shows only the one seen', as
   await wait(250);
   assert.match(row().textContent, /weather ?ball.{0,3}97%/i);
   assert.ok(!/mezcla/.test(row().textContent));
+});
+
+test('team preview shows the advice once and drops it when the game starts', async () => {
+  const p = page(RIVAL2);
+  require('../vendor/smogon-calc.js');
+  require('../lib/advisor.js');
+  const VGC = globalThis.VGC;
+  const asked = [];
+  p.w.advise = (m) => {
+    asked.push(m);
+    return VGC.advise({ mine: m.mine, rivals: m.rivals.map((r) => VGC.rivalSet(r, { usage: RIVAL2.usage[VGC.toID(r.usageName)] || null, stab: [{ name: 'dracometeor', pct: 40 }] })) }, globalThis.SmogonCalc);
+  };
+  const pokemon = ['Latias', 'Sinistcha', 'Incineroar', 'Heatran', 'Archaludon', 'Ceruledge'].map((s, i) => ({
+    ident: `p1: ${s}`, details: `${s}, L50`, condition: '180/180', item: '', ability: '', baseAbility: '', moves: [['dragonclaw'], ['matchagotcha'], ['fakeout'], ['heatwave'], ['thunderbolt'], ['bitterblade']][i],
+    stats: { atk: 120, def: 120, spa: 120, spd: 120, spe: 100 },
+  }));
+  const request = `|request|${JSON.stringify({ teamPreview: true, side: { id: 'p1', pokemon } })}`;
+  const lines = rival2Lines();
+  const start = lines.indexOf('|start');
+  p.push(ROOM, [request, ...lines.slice(0, start)]);
+  await wait(300);
+  assert.strictEqual(asked.length, 1);
+  assert.strictEqual(asked[0].mine.length, 6);
+  assert.deepStrictEqual(asked[0].mine[0].stats.hp, 180);
+  assert.match(p.text(), /Mis 4 recomendados/);
+  assert.match(p.text(), /Segunda opción/);
+  assert.match(p.text(), /Es una sugerencia: no elige por ti/);
+  assert.strictEqual(p.root().querySelectorAll('.adv .four').length, 2);
+  assert.strictEqual(p.root().querySelector('.adv details').open, false);
+  assert.strictEqual(p.root().querySelectorAll('.adv tr').length, 7);
+  // inferred rivals are marked in their column, and a fall before acting in its cell
+  const guessed = [...p.root().querySelectorAll('.adv th')].filter((th) => / \?$/.test(th.textContent));
+  assert.ok(guessed.length > 0);
+  assert.strictEqual(p.root().querySelectorAll('.adv td.guess').length, guessed.length * 6);
+  const down = [...p.root().querySelectorAll('.adv td')].filter((td) => / ✕$/.test(td.textContent));
+  assert.ok(down.length > 0);
+  for (const td of down) assert.match(td.title, /caigo antes de actuar: .+, (por|con) /);
+  p.push(ROOM, lines.slice(start, lines.indexOf('|turn|1') + 1));
+  await wait(200);
+  assert.doesNotMatch(p.text(), /Mis 4 recomendados/);
+  assert.strictEqual(asked.length, 1);
 });

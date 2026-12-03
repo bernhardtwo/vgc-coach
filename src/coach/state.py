@@ -23,6 +23,7 @@ from coach.parse import (
     ParsedReplay,
     Reveals,
     parse_actor,
+    parse_hp,
     record_reveal,
 )
 
@@ -242,8 +243,7 @@ def _set_hp(mon: Mon, token: str) -> None:
     frac = chunks[0]
     fnt = "fnt" in chunks
     if "/" in frac:
-        cur_s, max_s = frac.split("/")
-        cur, mx = int(cur_s), int(max_s)
+        cur, mx = parse_hp(frac)
         mon.hp = HP(cur=cur, max=mx, exact=mx != 100, fainted=fnt or cur == 0)
     elif mon.hp is not None:
         mon.hp.cur = int(frac) if frac.lstrip("-").isdigit() else 0

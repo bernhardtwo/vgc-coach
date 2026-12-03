@@ -1,0 +1,404 @@
+{
+ "version": 2,
+ "kind": "vgc-coach-history",
+ "sightings": {
+  "battle-gen9championsvgc2026regmd-1000000002": [
+   {
+    "species": "Latios",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Draco Meteor",
+     "Tailwind",
+     "Luster Purge"
+    ],
+    "item": "Latiosite",
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Indeedee-F",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Helping Hand",
+     "Protect",
+     "Psychic"
+    ],
+    "item": "Sitrus Berry",
+    "ability": "Psychic Surge",
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Sneasler",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Fake Out",
+     "Dire Claw",
+     "Close Combat"
+    ],
+    "item": "Psychic Seed",
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Heatran",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Flash Cannon",
+     "Protect"
+    ],
+    "item": "Leftovers",
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   }
+  ],
+  "battle-gen9championsvgc2026regmd-1000000003": [
+   {
+    "species": "Charizard",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Heat Wave",
+     "Weather Ball",
+     "Hurricane"
+    ],
+    "item": "Charizardite Y",
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": [
+     {
+      "forme": "Charizard-Mega-Y",
+      "ability": "Drought",
+      "abilitySource": "revealed"
+     }
+    ]
+   },
+   {
+    "species": "Archaludon",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Dragon Pulse"
+    ],
+    "item": "Leftovers",
+    "ability": "Stamina",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Pelipper",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Tailwind",
+     "Hurricane"
+    ],
+    "item": null,
+    "ability": "Drizzle",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Grimmsnarl",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Reflect",
+     "Light Screen",
+     "Parting Shot",
+     "Spirit Break"
+    ],
+    "item": null,
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   }
+  ],
+  "battle-gen9championsvgc2026regmd-1000000005": [
+   {
+    "species": "Sylveon",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Hyper Voice"
+    ],
+    "item": null,
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Indeedee-F",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Helping Hand",
+     "Follow Me"
+    ],
+    "item": "Rocky Helmet",
+    "ability": "Psychic Surge",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": []
+   }
+  ],
+  "battle-gen9championsvgc2026regmd-1000000006": [
+   {
+    "species": "Charizard",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Heat Wave",
+     "Weather Ball",
+     "Hurricane",
+     "Protect"
+    ],
+    "item": "Charizardite Y",
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": [
+     {
+      "forme": "Charizard-Mega-Y",
+      "ability": "Drought",
+      "abilitySource": "revealed"
+     }
+    ]
+   },
+   {
+    "species": "Archaludon",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Dragon Pulse",
+     "Electro Shot",
+     "Protect",
+     "Flash Cannon"
+    ],
+    "item": "Leftovers",
+    "ability": "Stamina",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Pelipper",
+    "brought": true,
+    "ots": false,
+    "moves": [],
+    "item": null,
+    "ability": "Drizzle",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Grimmsnarl",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Reflect",
+     "Light Screen",
+     "Parting Shot"
+    ],
+    "item": null,
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   }
+  ],
+  "battle-gen9championsvgc2026regmd-1000000007": [
+   {
+    "species": "Rillaboom",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "High Horsepower",
+     "Wood Hammer"
+    ],
+    "item": null,
+    "ability": "Grassy Surge",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Salamence",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Tailwind"
+    ],
+    "item": "Salamencite",
+    "ability": "Intimidate",
+    "abilitySource": "revealed",
+    "nature": null,
+    "formes": [
+     {
+      "forme": "Salamence-Mega",
+      "ability": "Aerilate",
+      "abilitySource": "unique"
+     }
+    ]
+   },
+   {
+    "species": "Milotic",
+    "brought": true,
+    "ots": false,
+    "moves": [],
+    "item": null,
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   },
+   {
+    "species": "Heatran",
+    "brought": true,
+    "ots": false,
+    "moves": [
+     "Heat Wave",
+     "Flash Cannon",
+     "Power Gem"
+    ],
+    "item": "Life Orb",
+    "ability": null,
+    "abilitySource": null,
+    "nature": null,
+    "formes": []
+   }
+  ]
+ },
+ "games": {
+  "battle-gen9championsvgc2026regmd-1000000002": {
+   "result": "loss",
+   "myFour": [
+    "Incineroar",
+    "Heatran",
+    "Latias",
+    "Sinistcha"
+   ],
+   "myLead": [
+    "Latias",
+    "Sinistcha"
+   ],
+   "rivalFour": [
+    "Sneasler",
+    "Latios",
+    "Indeedee-F",
+    "Heatran"
+   ],
+   "rivalLead": [
+    "Sneasler",
+    "Latios"
+   ]
+  },
+  "battle-gen9championsvgc2026regmd-1000000003": {
+   "result": "loss",
+   "myFour": [
+    "Archaludon",
+    "Latias",
+    "Heatran",
+    "Sinistcha"
+   ],
+   "myLead": [
+    "Latias",
+    "Sinistcha"
+   ],
+   "rivalFour": [
+    "Charizard",
+    "Grimmsnarl",
+    "Pelipper",
+    "Archaludon"
+   ],
+   "rivalLead": [
+    "Charizard",
+    "Grimmsnarl"
+   ]
+  },
+  "battle-gen9championsvgc2026regmd-1000000005": {
+   "result": "loss",
+   "myFour": [
+    "Latias",
+    "Incineroar",
+    "Garchomp",
+    "Sinistcha"
+   ],
+   "myLead": [
+    "Latias",
+    "Sinistcha"
+   ],
+   "rivalFour": [
+    "Sylveon",
+    "Indeedee-F"
+   ],
+   "rivalLead": [
+    "Sylveon",
+    "Indeedee-F"
+   ]
+  },
+  "battle-gen9championsvgc2026regmd-1000000006": {
+   "result": "loss",
+   "myFour": [
+    "Incineroar",
+    "Archaludon",
+    "Heatran",
+    "Latias"
+   ],
+   "myLead": [
+    "Latias",
+    "Incineroar"
+   ],
+   "rivalFour": [
+    "Charizard",
+    "Grimmsnarl",
+    "Pelipper",
+    "Archaludon"
+   ],
+   "rivalLead": [
+    "Charizard",
+    "Grimmsnarl"
+   ]
+  },
+  "battle-gen9championsvgc2026regmd-1000000007": {
+   "result": "loss",
+   "myFour": [
+    "Archaludon",
+    "Garchomp",
+    "Heatran",
+    "Latias"
+   ],
+   "myLead": [
+    "Heatran",
+    "Archaludon"
+   ],
+   "rivalFour": [
+    "Rillaboom",
+    "Salamence",
+    "Heatran",
+    "Milotic"
+   ],
+   "rivalLead": [
+    "Rillaboom",
+    "Salamence"
+   ]
+  }
+ }
+}

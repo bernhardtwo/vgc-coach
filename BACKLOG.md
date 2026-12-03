@@ -22,6 +22,52 @@ Hallazgos de la fase en vivo que no se tocaron. Nada de esto está en el código
 - El daño esperado usa el spread más usado aunque la evidencia lo descarte: Rillaboom
   de rival4 hizo 64 y 66 con esperado 74-88, y su Brave 5 Atk ya tenía 99,8%.
 
+## Asesor de preview
+- Criterio de rival5 sin cumplir: con el set más usado, Hyper Voice con Helping Hand hace
+  69,7-82,6% a Sinistcha y en la partida la debilitó de un golpe. El test está como `todo`.
+- Se usa un solo set por rival (el más usado), no la distribución de objetos y spreads.
+- Electro Shot cuenta como inmediato; fuera de lluvia carga un turno.
+- El bloqueo de Choice y la segunda Mega del equipo no entran en la puntuación.
+- Commander solo avisa: sus +2 no están en el cálculo.
+- Daño observado como evidencia del set: el historial por especie debe guardar también
+  el daño observado de sus ataques (atacante, defensor con stats conocidos, condiciones)
+  y usarlo como evidencia del set, con la misma inferencia bayesiana que ya usa Python,
+  en el panel y en el asesor. Caso: Sylveon de rival5 hizo 178 a Sinistcha con Hyper
+  Voice + Helping Hand, fuera del rango del set más usado.
+- Modelo congelado (advice v2): hasta tener unas 10 partidas con v2 no se toca ninguna
+  puntuación. Entonces, revisar el test `todo` de rival5 y los pesos de `lib/advisor.js` con
+  `coach report` (seguir contra ignorar, v2 aparte). Se evalúa un solo set por rival.
+- "Caigo antes de actuar" usa la tirada máxima y no mira el orden del Tailwind rival (si yo
+  debilito antes a quien lo pone), mi propia prioridad ni Trick Room en la velocidad.
+- Solo hay asimetría en contra: si yo debilito antes de que el rival actúe, su daño aún resta.
+- La caída de SpA tras Overheat y Draco Meteor no cuenta.
+- El terreno de Grassy Surge baja mi Earthquake, no el del rival; para el resto, clima y
+  terreno siguen contando a medias en `field`.
+- Asesor (cuando se descongele): considerar el clima que pongo yo contra el rival; hoy
+  `field` solo mira el que trae su equipo. Mi lluvia potencia sus ataques de Agua (Wave Crash
+  de Dondozo, Muddy Water de Tatsugiri; Order Up no, es Dragón) y hace instantáneo el Electro
+  Shot del Archaludon rival. Caso: la partida contra rival32, donde recomendó Pelipper + Garchomp de lead
+  contra Dondozo + Tatsugiri.
+
+## Bloque 1: casos de la partida contra rival11
+- Rojo discontinuo: Intimidate entrando contra Inner Focus, Oblivious, Own Tempo o Scrappy
+  (no baja Ataque), y Fake Out solo contra Inner Focus, y contra Shield Dust o Covert Cloak
+  si se ven en los datos (no hace retroceder).
+- Ámbar: atacar con un movimiento especial estando a -2 de Ataque Especial o peor: "cambiar
+  borra las bajadas". Igual con ataques físicos a -2 de Ataque.
+- Informativo en los botones de cambio: Shadow Tag rival en campo, no puedes cambiar. Por
+  verificar al implementar: los Fantasma y quien lleva Shed Shell sí pueden.
+- Asesor (cuando se descongele): si el rival tiene Snarl, Struggle Bug o Eerie Impulse en un
+  ataque de área probable o revelado, subir el valor de mis atacantes físicos y bajar el de
+  los especiales. Eerie Impulse no es de área: apunta a uno solo.
+
+## Avisos en los botones
+- El daño del aviso de setup no cuenta Reflect, Light Screen ni Aurora Veil.
+- La Mega marcada en el menú antes de atacar no cambia tipos ni habilidad del aviso.
+- Gravity no se sigue: un rival volador bajo Gravity se trata como fuera del suelo.
+- La redirección solo marca ataques; Will-O-Wisp y Parting Shot también se redirigen.
+- Sin avisos para Armor Tail, Queenly Majesty, Dazzling ni Prankster contra Siniestro.
+
 ## Detectores
 - "Lead de setup contra Fake Out": falso positivo contra rival4, donde Latias usó
   Protect en T1, la respuesta correcta. No marcar el lead si el Pokémon de setup usó

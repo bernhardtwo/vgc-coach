@@ -1,3 +1,4 @@
+from coach.battlelog import read_battle
 from coach.parse import parse
 from coach.state import reconstruct
 
@@ -95,3 +96,19 @@ def test_a_mega_that_switches_back_in_keeps_its_base_species() -> None:
     )
     mon = ts[0].sides["p2"].active["a"]
     assert (mon.species, mon.base_species) == ("Latios-Mega", "Latios")
+
+
+def test_the_colour_of_the_hp_bar_is_not_part_of_the_number() -> None:
+    log = "\n".join(
+        [
+            "|switch|p1b: Incineroar|Incineroar, L50|100/100",
+            "|turn|1",
+            "|-damage|p1b: Incineroar|50/100y|[from] Recoil",
+            "|turn|2",
+            "|-damage|p1b: Incineroar|20/100r brn|[from] brn",
+        ]
+    )
+    states = reconstruct(parse(log))
+    hp = [s.sides["p1"].active["b"].hp for s in states[1:]]
+    assert [(h.cur, h.max, h.exact) for h in hp] == [(50, 100, False), (20, 100, False)]
+    read_battle(parse(log))

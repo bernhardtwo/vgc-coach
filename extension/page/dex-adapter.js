@@ -114,6 +114,7 @@
               category: m.category,
               basePower: m.basePower,
               priority: m.priority,
+              target: m.target,
             }))),
           sprites: collect(q.sprites, (n) => sprites(n, q.animated)),
           chart: q.chart ? typeChart() : null,

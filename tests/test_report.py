@@ -146,3 +146,79 @@ def test_report_counts_calculations_with_unknown_abilities(make, monkeypatch) ->
     data = run(make("loss", "win"))
     assert data["approximate"] == {note: 6}
     assert f"- Cálculos de daño, {note}: n=6" in report.markdown(data)
+
+
+def test_each_version_of_the_advice_is_counted_apart(make) -> None:
+    path = make("win", "loss", "loss", "win")
+    four = ["Incineroar", "Heatran", "Latias", "Sinistcha"]
+    advice = {"four": four, "second": None, "leads": [["Latias", "Sinistcha"]]}
+    versions = {"battle-x-0": {"version": 1}, "battle-x-1": {}}
+    versions |= {"battle-x-2": {"version": 2, "leads": []}}
+    with store.connect(path) as db, db:
+        for bid, extra in versions.items():
+            db.execute(
+                "UPDATE battles SET record = json_set(record, '$.advice', json(?)) "
+                "WHERE id = ?",
+                (json.dumps({**advice, **extra}), bid),
+            )
+    data = run(path)["advice"]
+    count = {
+        (v, k): {c: (r["wins"], r["n"]) for c, r in t.items()}
+        for v, tables in data.items()
+        for k, t in tables.items()
+    }
+    assert count == {
+        ("v1", "four"): {"seguida: principal": (1, 2)},
+        ("v1", "lead"): {"seguida: lead 1": (1, 2)},
+        ("v2", "four"): {"seguida: principal": (0, 1)},
+        ("v2", "lead"): {"ignorada": (0, 1)},
+    }
+    text = report.markdown(run(path))
+    assert text.index("preview v1: lead") < text.index("preview v2: cuatro")
+
+
+def test_without_advice_the_report_says_so(make) -> None:
+    data = run(make("win"))
+    assert data["advice"] == {}
+    assert "## Recomendación de preview\n\nSin datos" in report.markdown(data)
+
+
+def test_record_when_the_preview_advice_was_followed_or_not(make, tmp_path) -> None:
+    path = make("win", "loss", "loss", "win")
+    four = ["Incineroar", "Heatran", "Latias", "Sinistcha"]
+    other = ["Archaludon", "Heatran", "Latias", "Sinistcha"]
+    advice = {
+        "battle-x-0": {"four": four[::-1], "second": other, "leads": [["Latias", "X"]]},
+        "battle-x-1": {"four": other, "second": four, "leads": []},
+        "battle-x-2": {
+            "four": other,
+            "second": None,
+            "leads": [["X", "Latias"], ["Sinistcha", "Latias"]],
+        },
+    }
+    with store.connect(path) as db, db:
+        for bid, value in advice.items():
+            record = json.loads(
+                db.execute(
+                    "SELECT record FROM battles WHERE id = ?", (bid,)
+                ).fetchone()[0]
+            )
+            db.execute(
+                "UPDATE battles SET record = ? WHERE id = ?",
+                (json.dumps({**record, "advice": value}), bid),
+            )
+    data = run(path)["advice"]
+    assert list(data) == ["v1"]  # games from before the version was saved
+    data = data["v1"]
+    assert {k: (v["wins"], v["n"]) for k, v in data["four"].items()} == {
+        "seguida: principal": (1, 1),
+        "seguida: segunda opción": (0, 1),
+        "ignorada": (0, 1),
+    }
+    assert {k: v["n"] for k, v in data["lead"].items()} == {
+        "ignorada": 2,
+        "seguida: lead 2": 1,
+    }
+    text = report.markdown(run(path))
+    assert "## Recomendación de preview v1: cuatro" in text
+    assert "| ignorada | 1 | 0 | 1 | 0 | muestra insuficiente |" in text

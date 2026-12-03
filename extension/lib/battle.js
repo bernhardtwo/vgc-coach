@@ -42,6 +42,8 @@
       ability: null,
       formeAbilities: {},
       acted: false,
+      lastMove: null,
+      protectedTurn: null,
       itemLostNow: false,
       itemForeign: false,
       abilityForeign: false,
@@ -292,6 +294,8 @@
     b.firstStint[a.pos] = !mon.brought;
     mon.brought = true;
     mon.acted = false;
+    mon.lastMove = null;
+    mon.protectedTurn = null;
     mon.boosts = {};
     b.active[a.pos] = mon;
     b.stints[a.pos] = [];
@@ -377,7 +381,12 @@
       if (!mon || mon.transformed || toID(a[1]) === 'struggle') return;
       const from = tag(a, 'from');
       if (from !== null && toID(from) !== 'lockedmove') return; // called, not known
+      mon.lastMove = a[1];
       b.reveal(mon, 'moves', a[1]);
+    },
+    '-singleturn': (b, a) => {
+      const mon = b.at(a[0]);
+      if (mon && /^(move)?(protect|endure)$/.test(toID(a[1]))) mon.protectedTurn = b.turn;
     },
     '-item': (b, a) => {
       const mon = b.at(a[0]);

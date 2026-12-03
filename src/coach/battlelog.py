@@ -7,7 +7,7 @@ need: who chose what, whether a switch was a choice, and who caused each KO.
 from dataclasses import dataclass, field
 
 from coach.facts.dex import to_id
-from coach.parse import ParsedReplay, parse_actor
+from coach.parse import ParsedReplay, parse_actor, parse_hp
 
 _FORCED_EXIT = {
     "ejectbutton",
@@ -126,8 +126,8 @@ class _Reader:
         if "fnt" in condition:
             self.hp[key] = 0.0
         elif "/" in frac:
-            cur, top = frac.split("/")
-            self.hp[key] = round(int(cur) / int(top) * 100, 1)
+            cur, top = parse_hp(frac)
+            self.hp[key] = round(cur / top * 100, 1)
 
     def on_switch(self, args: list[str], drag: bool = False) -> None:
         side, pos, _ = parse_actor(args[0])

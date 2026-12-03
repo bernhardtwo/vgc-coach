@@ -1,6 +1,7 @@
 'use strict';
 (function () {
-  const { emptyHistory, addSightings, importHistory, toID } = globalThis.VGC;
+  const VGC = globalThis.VGC;
+  const { importGames, emptyHistory, addSightings, importHistory, toID } = VGC;
 
   const usage = fetch(browser.runtime.getURL('data/usage.json'))
     .then((r) => (r.ok ? r.json() : null))
@@ -39,9 +40,14 @@
     const previous = stored[key];
     // a rejoined room replays the whole log without my requests
     if (previous && previous.request && !record.request.last) record.request = previous.request;
+    const advised = `advice:${record.id}`;
+    const advice = (await browser.storage.local.get(advised))[advised];
+    if (advice) record.advice = VGC.adviceOutcome(advice, record.myFour || [], VGC.leadOf(record));
+    else if (previous && previous.advice) record.advice = previous.advice;
     const history = await getHistory();
     addSightings(history, record.id, record.rivalSets);
     await browser.storage.local.set({ [key]: record, history });
+    if (advice) await browser.storage.local.remove(advised);
     if (previous) return { saved: true, exported: false };
     await download(filename, record);
     return { saved: true, exported: true };
@@ -59,8 +65,13 @@
   async function mergeHistory({ data }) {
     const history = await getHistory();
     const added = importHistory(history, data);
-    await browser.storage.local.set({ history });
-    return { added };
+    const games = (await browser.storage.local.get('games')).games || {};
+    // battles recorded here already count from their own record
+    const local = new Set(Object.keys(await browser.storage.local.get(null)).filter((k) => k.startsWith('battle:')).map((k) => k.slice('battle:'.length)));
+    const fresh = Object.fromEntries(Object.entries(data.games || {}).filter(([id]) => !local.has(id)));
+    const results = importGames(games, { games: fresh });
+    await browser.storage.local.set({ history, games });
+    return { added, results };
   }
 
   async function lookup({ species, format }) {
@@ -82,11 +93,40 @@
     return out;
   }
 
+  // Runs here, so the calculator is loaded once and not in every Showdown tab.
+  async function advise({ room, format, mine, rivals, historyK, threshold }) {
+    const data = await lookup({ species: rivals.map((r) => r.usageName), format });
+    const usageLabel = data.meta ? `Smogon ${data.meta.note}, ${data.meta.month}` : 'Smogon';
+    const sets = rivals.map((r) => {
+      const id = toID(r.usageName);
+      const entry = { usage: data.usage[id], megas: data.megas[id], stab: data.stab[id], history: data.history[id] };
+      return VGC.rivalSet(r, entry, { historyK, usageLabel });
+    });
+    const all = await browser.storage.local.get(null);
+    // a battle recorded here wins over the same one imported
+    const played = { ...(all.games || {}) };
+    for (const k of Object.keys(all)) if (k.startsWith('battle:')) played[k.slice('battle:'.length)] = all[k];
+    delete played[room];
+    const past = Object.values(played);
+    const advice = VGC.advise({ mine, rivals: sets, history: VGC.pastRecords(past), threshold }, globalThis.SmogonCalc);
+    const kept = {
+      version: 2, // 2: falls before acting, inferred STAB at half, openers
+      four: advice.four.names,
+      second: advice.second && advice.second.names,
+      leads: advice.leads.map((l) => l.names),
+      scores: { four: advice.four.score, second: advice.second && advice.second.score },
+    };
+    await browser.storage.local.set({ [`advice:${room}`]: kept });
+    return advice;
+  }
+
   browser.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'save') return serial(() => save(msg));
     if (msg.type === 'export-all') return serial(exportAll);
     if (msg.type === 'import-history') return serial(() => mergeHistory(msg));
     if (msg.type === 'lookup') return lookup(msg);
+    if (msg.type === 'advise') return advise(msg);
+    if (msg.type === 'reach') return Promise.resolve(VGC.reach(msg, globalThis.SmogonCalc));
     return undefined;
   });
 })();
