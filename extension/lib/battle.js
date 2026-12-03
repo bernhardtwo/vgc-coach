@@ -22,6 +22,16 @@
     return hit === undefined ? null : hit.slice(prefix.length).trim();
   }
 
+  const SCREENS = new Set(['reflect', 'lightscreen', 'auroraveil']);
+  const effectId = (text) => toID(String(text || '').replace(/^(move|ability|item):\s*/, ''));
+
+  function clearStint(mon) {
+    mon.volatiles = new Set();
+    mon.typeOverride = null;
+    mon.preparing = null;
+    mon.commanding = null;
+  }
+
   function speciesOf(details) {
     return (details || '').split(',')[0].trim();
   }
@@ -43,6 +53,10 @@
       formeAbilities: {},
       acted: false,
       lastMove: null,
+      volatiles: new Set(),
+      typeOverride: null,
+      preparing: null,
+      commanding: null,
       protectedTurn: null,
       itemLostNow: false,
       itemForeign: false,
@@ -81,7 +95,7 @@
       this.active = {};
       this.stints = {};
       this.firstStint = {};
-      this.field = { weather: null, terrain: null, trickRoom: null, tailwind: { p1: null, p2: null } };
+      this.field = { weather: null, terrain: null, trickRoom: null, tailwind: { p1: null, p2: null }, screens: { p1: {}, p2: {} } };
       this.afterUpkeep = false;
       this.lastMover = null;
       this.teamSize = { p1: null, p2: null };
@@ -281,6 +295,7 @@
     if (prev) {
       prev.active = false;
       prev.boosts = {};
+      clearStint(prev);
       prev.transformed = false;
       prev.abilityForeign = false;
       prev.itemLostNow = false;
@@ -297,6 +312,7 @@
     mon.lastMove = null;
     mon.protectedTurn = null;
     mon.boosts = {};
+    clearStint(mon);
     b.active[a.pos] = mon;
     b.stints[a.pos] = [];
     setCondition(mon, args[2]);
@@ -320,6 +336,8 @@
       real.boosts = shown.boosts;
       real.acted = shown.acted;
       shown.boosts = {};
+      for (const k of ['volatiles', 'typeOverride', 'preparing', 'commanding']) real[k] = shown[k];
+      clearStint(shown);
     }
     real.nick = a.name;
     real.active = true;
@@ -377,12 +395,44 @@
     move: (b, a) => {
       const mon = b.at(a[0]);
       b.lastMover = mon;
-      if (mon) mon.acted = true;
+      if (mon) {
+        mon.acted = true;
+        mon.preparing = null;
+      }
       if (!mon || mon.transformed || toID(a[1]) === 'struggle') return;
       const from = tag(a, 'from');
       if (from !== null && toID(from) !== 'lockedmove') return; // called, not known
       mon.lastMove = a[1];
       b.reveal(mon, 'moves', a[1]);
+    },
+    '-prepare': (b, a) => {
+      const mon = b.at(a[0]);
+      if (mon) mon.preparing = toID(a[1]);
+    },
+    // a charge that is released in the same turn
+    '-anim': (b, a) => {
+      const mon = b.at(a[0]);
+      if (mon) mon.preparing = null;
+    },
+    '-start': (b, a) => {
+      const mon = b.at(a[0]);
+      if (!mon) return;
+      const id = effectId(a[1]);
+      mon.volatiles.add(id);
+      if (id === 'typechange') mon.typeOverride = a[2] && !a[2].startsWith('[') ? a[2].split('/') : null;
+    },
+    '-end': (b, a) => {
+      const mon = b.at(a[0]);
+      if (!mon) return;
+      mon.volatiles.delete(effectId(a[1]));
+      if (effectId(a[1]) === 'typechange') mon.typeOverride = null;
+    },
+    swap: (b, a) => {
+      const from = parseActor(a[0]);
+      if (!from || !from.slot) return;
+      const to = /^\d+$/.test(a[1] || '') ? from.side + 'abcd'[Number(a[1])] : (parseActor(a[1]) || {}).pos;
+      if (!to || to === from.pos) return;
+      for (const table of [b.active, b.stints, b.firstStint]) [table[from.pos], table[to]] = [table[to], table[from.pos]];
     },
     '-singleturn': (b, a) => {
       const mon = b.at(a[0]);
@@ -417,6 +467,7 @@
       const mon = b.at(a[0]);
       if (m[1] === 'item') b.revealItem(mon, m[2]);
       if (m[1] === 'ability') b.revealAbility(mon, m[2]);
+      if (m[1] === 'ability' && toID(m[2]) === 'commander' && mon) mon.commanding = b.at(tag(a, 'of'));
       if (m[1] === 'move' && toID(m[2]) === 'skillswap') {
         const target = b.at(tag(a, 'of') || a[2]);
         for (const x of [mon, target]) if (x) x.abilityForeign = true;
@@ -428,7 +479,10 @@
     },
     cant: (b, a) => {
       const stuck = b.at(a[0]);
-      if (stuck) stuck.acted = true;
+      if (stuck) {
+        stuck.acted = true;
+        stuck.preparing = null;
+      }
       const m = /^ability:\s*(.*)$/.exec(a[1] || '');
       if (m) b.revealAbility(b.at(tag(a, 'of') || a[0]), m[1]);
     },
@@ -440,6 +494,8 @@
       if (!mon) return;
       setCondition(mon, '0 fnt');
       mon.boosts = {};
+      clearStint(mon);
+      for (const m of Object.values(b.active)) if (m && m.commanding === mon) m.commanding = null;
     },
     '-status': (b, a) => {
       const mon = b.at(a[0]);
@@ -458,6 +514,22 @@
     '-clearboost': (b, a) => {
       const mon = b.at(a[0]);
       if (mon) mon.boosts = {};
+    },
+    '-clearnegativeboost': (b, a) => keepBoosts(b.at(a[0]), (v) => v > 0),
+    '-clearpositiveboost': (b, a) => keepBoosts(b.at(a[0]), (v) => v < 0),
+    '-invertboost': (b, a) => {
+      const mon = b.at(a[0]);
+      if (mon) for (const k of Object.keys(mon.boosts)) mon.boosts[k] = -mon.boosts[k];
+    },
+    '-copyboost': (b, a) => {
+      const [mon, from] = [b.at(a[0]), b.at(a[1])];
+      if (mon && from) mon.boosts = { ...from.boosts };
+    },
+    '-swapboost': (b, a) => {
+      const [x, y] = [b.at(a[0]), b.at(a[1])];
+      if (!x || !y) return;
+      const stats = a[2] && !a[2].startsWith('[') ? a[2].split(',').map(toID) : [...new Set([...Object.keys(x.boosts), ...Object.keys(y.boosts)])];
+      for (const k of stats) [x.boosts[k], y.boosts[k]] = [y.boosts[k] || 0, x.boosts[k] || 0];
     },
     '-clearallboost': (b) => {
       for (const mon of Object.values(b.active)) mon.boosts = {};
@@ -480,14 +552,17 @@
       else if (b.field.terrain && b.field.terrain.id === id) b.field.terrain = null;
     },
     '-sidestart': (b, a) => {
-      if (toID(a[1].replace(/^move:\s*/, '')) === 'tailwind') b.field.tailwind[a[0].slice(0, 2)] = { id: 'tailwind', start: b.effectStart() };
+      const [side, id] = [a[0].slice(0, 2), effectId(a[1])];
+      if (id === 'tailwind') b.field.tailwind[side] = { id, start: b.effectStart() };
+      else if (SCREENS.has(id)) b.field.screens[side] = { ...b.field.screens[side], [id]: true };
     },
     '-sideend': (b, a) => {
-      if (toID(a[1].replace(/^move:\s*/, '')) === 'tailwind') b.field.tailwind[a[0].slice(0, 2)] = null;
+      const [side, id] = [a[0].slice(0, 2), effectId(a[1])];
+      if (id === 'tailwind') b.field.tailwind[side] = null;
+      else if (SCREENS.has(id)) delete b.field.screens[side][id];
     },
     '-swapsideconditions': (b) => {
-      const { p1, p2 } = b.field.tailwind;
-      b.field.tailwind = { p1: p2, p2: p1 };
+      for (const key of ['tailwind', 'screens']) b.field[key] = { p1: b.field[key].p2, p2: b.field[key].p1 };
     },
     '-message': (b, a) => {
       if (/forfeited\.?$/.test(a[0] || '')) b.forfeit = true;
@@ -505,6 +580,10 @@
       if (m) b.ratings[toID(m[1])] = { before: Number(m[2]), after: Number(m[3]) };
     },
   };
+
+  function keepBoosts(mon, keep) {
+    if (mon) mon.boosts = Object.fromEntries(Object.entries(mon.boosts).filter(([, v]) => keep(v)));
+  }
 
   function boost(mon, stat, n) {
     if (!mon || !n) return;
