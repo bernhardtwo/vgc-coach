@@ -74,8 +74,8 @@ test('imported history merges by battle and counts nothing twice', async () => {
   const set = { species: 'Heatran', ots: false, moves: ['Magma Storm', 7], item: 'Leftovers', ability: null };
   const data = { kind: 'vgc-coach-history', sightings: { 'battle-x-1': [set], 'bad id': [set], 'battle-x-2': 'no' } };
   const before = (await browser.storage.local.get('history')).history.species.heatran.n;
-  assert.deepStrictEqual(await handler({ type: 'import-history', data }), { added: 1 });
-  assert.deepStrictEqual(await handler({ type: 'import-history', data }), { added: 0 });
+  assert.deepStrictEqual(await handler({ type: 'import-history', data }), { added: 1, results: 0 });
+  assert.deepStrictEqual(await handler({ type: 'import-history', data }), { added: 0, results: 0 });
   const { heatran } = (await browser.storage.local.get('history')).history.species;
   assert.strictEqual(heatran.n, before + 1);
   assert.deepStrictEqual(heatran.moves.magmastorm, 1);

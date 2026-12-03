@@ -1,7 +1,7 @@
 'use strict';
 (function () {
   const VGC = globalThis.VGC;
-  const { emptyHistory, addSightings, importHistory, toID } = VGC;
+  const { importGames, emptyHistory, addSightings, importHistory, toID } = VGC;
 
   const usage = fetch(browser.runtime.getURL('data/usage.json'))
     .then((r) => (r.ok ? r.json() : null))
@@ -65,8 +65,13 @@
   async function mergeHistory({ data }) {
     const history = await getHistory();
     const added = importHistory(history, data);
-    await browser.storage.local.set({ history });
-    return { added };
+    const games = (await browser.storage.local.get('games')).games || {};
+    // battles recorded here already count from their own record
+    const local = new Set(Object.keys(await browser.storage.local.get(null)).filter((k) => k.startsWith('battle:')).map((k) => k.slice('battle:'.length)));
+    const fresh = Object.fromEntries(Object.entries(data.games || {}).filter(([id]) => !local.has(id)));
+    const results = importGames(games, { games: fresh });
+    await browser.storage.local.set({ history, games });
+    return { added, results };
   }
 
   async function lookup({ species, format }) {
@@ -98,7 +103,11 @@
       return VGC.rivalSet(r, entry, { historyK, usageLabel });
     });
     const all = await browser.storage.local.get(null);
-    const past = Object.keys(all).filter((k) => k.startsWith('battle:') && k !== `battle:${room}`).map((k) => all[k]);
+    // a battle recorded here wins over the same one imported
+    const played = { ...(all.games || {}) };
+    for (const k of Object.keys(all)) if (k.startsWith('battle:')) played[k.slice('battle:'.length)] = all[k];
+    delete played[room];
+    const past = Object.values(played);
     const advice = VGC.advise({ mine, rivals: sets, history: VGC.pastRecords(past), threshold }, globalThis.SmogonCalc);
     const kept = {
       version: 2, // 2: falls before acting, inferred STAB at half, openers

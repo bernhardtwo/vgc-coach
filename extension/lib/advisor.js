@@ -526,10 +526,10 @@
       r.n += 1;
     };
     for (const r of records) {
-      const lead = leadOf(r);
+      const lead = r.myLead || leadOf(r);
       const key = lead.map(toID).sort().join('+');
       if (lead.length === 2) add(out.leads, key, r.result);
-      const opened = leadOf(r, r.mySide === 'p1' ? 'p2' : 'p1').map(toID);
+      const opened = (r.rivalLead || leadOf(r, r.mySide === 'p1' ? 'p2' : 'p1')).map(toID);
       for (const foe of r.rivalFour || []) {
         if (opened.length === 2) {
           const seen = (out.openers[toID(foe)] = out.openers[toID(foe)] || { led: 0, n: 0 });

@@ -37,9 +37,10 @@
     onImport: async (file) => {
       try {
         const data = JSON.parse(await file.text());
-        const { added } = await browser.runtime.sendMessage({ type: 'import-history', data });
+        const { added, results } = await browser.runtime.sendMessage({ type: 'import-history', data });
         lookups.clear();
-        panel.notice(`Historial importado: ${added} partidas nuevas`);
+        advices.clear();
+        panel.notice(`Historial importado: sets de ${added} partidas nuevas y récords de ${results}`);
         schedule();
       } catch (err) {
         panel.notice(`No se pudo importar: ${err.message}`);

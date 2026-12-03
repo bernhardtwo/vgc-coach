@@ -294,7 +294,7 @@ def _cmd_export_history(args: argparse.Namespace) -> int:
         data = store.export_history(db)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    print(f"Escrito {args.out}: {len(data['sightings'])} partidas.")
+    print(f"Escrito {args.out}: {len(data['games'])} partidas.")
     return 0
 
 

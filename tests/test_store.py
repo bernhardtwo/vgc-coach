@@ -213,6 +213,16 @@ def test_bad_files_are_reported_and_the_rest_goes_in(db, tmp_path, record) -> No
     assert len(result.errors) == 3
 
 
+def test_history_export_matches_the_one_the_extension_test_imports(
+    db, tmp_path
+) -> None:
+    for n in (2, 3, 5, 6, 7):
+        shutil.copy(_FIXTURES / f"regmd-bernhardtwo-rival{n}.json", tmp_path)
+    assert len(_ingest(db, tmp_path).added) == 5
+    expected = (_FIXTURES / "history-export.json").read_text(encoding="utf-8")
+    assert store.export_history(db) == json.loads(expected)
+
+
 def test_history_export_is_per_battle(db, tmp_path, record) -> None:
     _write(tmp_path, "a.json", record)
     _ingest(db, tmp_path)
@@ -221,6 +231,13 @@ def test_history_export_is_per_battle(db, tmp_path, record) -> None:
     sets = {s["species"]: s for s in data["sightings"][record["id"]]}
     assert sets["Sneasler"]["item"] == "Psychic Seed"
     assert sets["Latios"]["moves"] == ["Draco Meteor", "Tailwind", "Luster Purge"]
+    assert data["games"][record["id"]] == {
+        "result": "loss",
+        "myFour": record["myFour"],
+        "myLead": ["Latias", "Sinistcha"],
+        "rivalFour": ["Sneasler", "Latios", "Indeedee-F", "Heatran"],
+        "rivalLead": ["Sneasler", "Latios"],
+    }
 
 
 class _Client:
