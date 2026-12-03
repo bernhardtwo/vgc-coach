@@ -20,6 +20,7 @@
       "lib/warnings.js",
       "vendor/smogon-calc.js",
       "lib/damage.js",
+      "lib/insights.js",
       "lib/advisor.js",
       "background/background.js"
     ] },

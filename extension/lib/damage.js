@@ -45,12 +45,13 @@
     const speciesOf = (name) => gen.species.get(toID(name)) || null;
     const proper = (table, name) => (name ? (gen[table].get(toID(name)) || { name }).name : undefined);
 
-    function pin(p, stats) {
+    function pin(p, stats, hp, types) {
       p.rawStats = { ...stats };
       p.stats = { ...stats };
-      p.originalCurHP = stats.hp;
+      p.originalCurHP = hp || stats.hp;
+      if (types) p.types = [...types]; // an override would be merged with its own types
       const inner = p.clone.bind(p);
-      p.clone = () => pin(inner(), stats);
+      p.clone = () => pin(inner(), stats, hp, types);
       return p;
     }
 
@@ -78,6 +79,41 @@
       }
     }
 
+    // The sixteen rolls of one hit right now, in HP, or null. `now`: { hp } current
+    // HP of the target, { whole } without the area reduction, screens and so on.
+    function rolls(from, to, id, now = {}) {
+      const info = moveOf(id);
+      if (!info || info.category === 'Status' || !from.stats || !to.stats) return null;
+      const used = VGC.moveType(id, info.type, {
+        species: from.forme, types: from.types, ability: from.ability, item: from.item, weather: now.weather || '', terrain: now.terrain || '',
+      });
+      const overrides = {};
+      if (from.ability && !gen.abilities.get(toID(from.ability)) && used.type !== info.type) overrides.type = used.type;
+      if (now.whole) overrides.target = 'normal';
+      const boosts = { ...from.boosts };
+      // the calculator adds this stage itself; a released charge already has it
+      if (from.preparing === info.id && ['electroshot', 'meteorbeam'].includes(info.id)) boosts.spa = (boosts.spa || 0) - 1;
+      const make = (mon, hp, stages) => {
+        const p = new calc.Pokemon(gen, mon.forme, {
+          level: 50, item: proper('items', mon.item), ability: proper('abilities', mon.ability), boosts: stages || {}, status: mon.status || '',
+          abilityOn: Boolean(mon.abilityOn),
+        });
+        return pin(p, mon.stats, hp, mon.types);
+      };
+      const { reflect, lightscreen, auroraveil } = now.screens || {};
+      try {
+        const field = new calc.Field({
+          gameType: 'Doubles', weather: now.weather, terrain: now.terrain,
+          defenderSide: { isReflect: Boolean(reflect), isLightScreen: Boolean(lightscreen), isAuroraVeil: Boolean(auroraveil), isFriendGuard: Boolean(now.friendGuard) },
+        });
+        const hit = calc.calculate(gen, make(from, from.hp, boosts), make(to, now.hp, to.boosts), new calc.Move(gen, info.name, { overrides }), field).damage;
+        if (typeof hit === 'number') return Array(16).fill(hit);
+        return Array.isArray(hit[0]) ? hit[0].map((_, i) => hit.reduce((n, one) => n + one[i], 0)) : [...hit];
+      } catch {
+        return null;
+      }
+    }
+
     function effectiveness(type, mon) {
       if (VGC.ABILITY_IMMUNITY[toID(mon.ability)] === type) return 0;
       if (type === 'Ground' && toID(mon.item) === 'airballoon') return 0;
@@ -94,7 +130,7 @@
     }
 
     const modeled = (name) => !name || Boolean(gen.abilities.get(toID(name)));
-    return { damage, effectiveness, moveOf, speciesOf, megaOf, modeled };
+    return { damage, rolls, effectiveness, moveOf, speciesOf, megaOf, modeled };
   }
 
   // raw: { species, stats, ability, item, moves } from my own request
