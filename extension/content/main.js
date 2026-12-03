@@ -7,6 +7,7 @@
   const lookups = new Map(); // room -> { key, data }
   const advices = new Map(); // room -> { key, data }
   const reaches = new Map(); // room + slot -> { key, data }
+  const insights = new Map(); // room -> { key, data }
   const saved = new Set();
   const timers = new Map();
   let current = null;
@@ -221,6 +222,7 @@
         base,
         forme,
         changed,
+        usage,
         est,
         abilities,
         range,
@@ -386,20 +388,113 @@
     };
   }
 
+  // The state of the turn as plain data, once per change; the calculator answers
+  // from the background and the answer redraws. Null meanwhile.
+  function insightsOf(battle, vm, controls, warningsOf) {
+    const req = battle.requests.last;
+    if (!battle.mySide || battle.ended || !vm.dexReady || !req || !req.active || req.wait || battle.turn === 0) return null;
+    const live = Object.values(battle.active).filter((m) => m && !m.fainted);
+    const suppressed = live.some((m) => ['cloudnine', 'airlock'].includes(toID(m.formeAbilities[m.forme] || (m.forme === m.species ? m.ability : null))));
+    const odds = (rows) => rows.map((x) => ({ id: x.id, p: x.p }));
+    const foes = vm.rows.filter((r) => r.mon.active && !r.mon.fainted && r.forme).map((r) => {
+      const m = r.mon;
+      const u = r.usage;
+      const p = (id) => (r.est.moves.find((x) => x.id === id) || { p: 0 }).p;
+      const abilities = m.abilityForeign || m.transformed ? [] : r.abilities.length ? odds(r.abilities) : r.forme.abilities.map((a) => ({ id: toID(a), p: 1 / r.forme.abilities.length }));
+      const mates = vm.rows.filter((x) => x !== r && x.mon.active && !x.mon.fainted);
+      return {
+        loc: battle.posOf(m) === `${vm.side}a` ? 1 : 2, name: plain(m.forme), forme: m.transformed ? '' : plain(m.forme), types: m.typeOverride || r.forme.types,
+        hpPct: m.hp ? m.hp.pct : 100, boosts: m.boosts, status: m.status, preparing: m.preparing, abilities,
+        items: m.itemGone || m.itemForeign ? [] : odds(r.est.items),
+        spreads: u && !m.transformed ? VGC.conditionSpreads(u.spreads || [], u.natures, m.ots ? m.ots.nature : null, Infinity) : [],
+        moves: odds(r.est.moves), source: !u || !(u.spreads || []).length ? 'none' : m.ots ? 'ots' : 'usage',
+        acted: m.acted, inside: Boolean(m.commanding), fakeout: p('fakeout'), followme: p('followme'), ragepowder: p('ragepowder'),
+        friendGuard: abilities.some((a) => a.id === 'friendguard' && a.p >= 0.8) && mates.length > 0,
+        abilityOn: ['flashfire', 'slowstart'].some((v) => m.volatiles.has(v)),
+      };
+    });
+    const mine = [];
+    const asked = [0, 1].map((n) => (req.active[n] && req.active[n].moves) || []);
+    const infos = dexQuery({ format: battle.formatId, moves: [...new Set(asked.flat().map((m) => m.move || m.id))] });
+    for (const slot of [0, 1]) {
+      const mon = battle.active[battle.mySide + 'ab'[slot]];
+      const own = mon && !mon.fainted && vm.actives.find((a) => a.mon === mon);
+      const stats = own && battle.mine(mon);
+      const hp = stats && /^(\d+)\/(\d+)/.exec(stats.condition || '');
+      if (!own || !hp || !stats.stats || mon.transformed || mon.commanding) continue;
+      const can = req.active[slot] || {};
+      mine.push({
+        slot, name: plain(mon.forme), species: plain(mon.forme), types: mon.typeOverride || own.types, ability: own.ability, item: own.item,
+        stats: { ...stats.stats, hp: Number(hp[2]) }, hp: Number(hp[1]), boosts: mon.boosts, status: mon.status, preparing: mon.preparing,
+        abilityOn: ['flashfire', 'slowstart'].some((v) => mon.volatiles.has(v)),
+        mega: Boolean((can.canMegaEvo || can.canMegaEvoX || can.canMegaEvoY) && controls && controls.mega[slot]),
+        moves: asked[slot].map((m) => {
+          const info = infos && infos.moves[m.move || m.id];
+          const damage = info && info.category !== 'Status';
+          const w = damage ? warningsOf({ slot, move: m.move || m.id }) : null;
+          return {
+            id: toID(m.id || m.move), name: m.move || m.id, target: m.target || (info && info.target) || 'normal', accuracy: info ? info.accuracy : true, disabled: Boolean(m.disabled),
+            blocked: w ? foes.map((f) => f.loc).filter((loc) => w.targets[loc] && w.targets[loc].level === 'red') : [],
+          };
+        }),
+      });
+    }
+    if (!foes.length || !mine.length) return null;
+    const { weather, terrain, screens } = battle.field;
+    const ask = {
+      mine, foes, suppressed, weather: weather && !suppressed ? weather.id : '', terrain: terrain ? terrain.id : '',
+      terrainTurns: terrain ? VGC.turnsLeft(terrain, battle.turn, null)[0] : 0,
+      screens: { mine: screens[battle.mySide], foe: screens[vm.side] }, turn: battle.turn, threshold: settings.threshold / 100,
+    };
+    const key = JSON.stringify(ask);
+    const cached = insights.get(battle.room);
+    if (cached && cached.key === key) return cached.data;
+    const entry = { key, data: null };
+    insights.set(battle.room, entry);
+    browser.runtime.sendMessage({ type: 'insights', ...ask }).then((data) => {
+      entry.data = data && data.slots ? data : null;
+      if (entry.data) schedule();
+    }).catch((err) => panel.notice(`Daño: ${err.message}`));
+    return null;
+  }
+
   const dexName = (names, table, r) => (names && names[table][r.name || r.id] && names[table][r.name || r.id].name) || r.name || r.id;
 
-  function markButtons(battle, vm) {
-    if (!battle.mySide || battle.ended || !vm.dexReady) return;
-    const controls = marks.read(battle.room);
+  // The type a move of mine has now, for its badge.
+  function usedType(battle, vm, info, slot, move) {
+    const mon = battle.active[battle.mySide + 'ab'[slot]];
+    const mine = mon && vm.actives.find((a) => a.mon === mon);
+    if (!info || !info.type || !mine) return null;
+    return VGC.moveType(move, info.type, {
+      species: plain(mon.forme), types: mine.types, ability: mine.ability, item: mine.item,
+      weather: battle.field.weather && battle.field.weather.id, terrain: battle.field.terrain && battle.field.terrain.id,
+      others: Object.values(battle.active).filter((m) => m && m !== mon && !m.fainted).map((m) => m.formeAbilities[m.forme] || (m.forme === m.species ? m.ability : null)),
+    });
+  }
+
+  function markButtons(battle, vm, controls, of, data) {
     if (!controls || (!controls.moves.length && !controls.target)) return;
-    const of = warningsFor(battle, vm, controls);
     const target = controls.target && of(controls.target);
+    const infos = dexQuery({ format: battle.formatId, moves: controls.moves.map((m) => m.move) });
+    const moveData = (slot, move) => {
+      const own = data && data.slots.find((s) => s.slot === slot);
+      return (own && own.moves.find((m) => m.id === toID(move))) || null;
+    };
+    const guard = vm.fakeOut;
+    const aimed = controls.target && moveData(controls.target.slot, controls.target.move);
     marks.apply(battle.room, {
       moves: (slot, move) => {
         const w = of({ slot, move });
         return w && w.move;
       },
       targets: target ? target.targets : {},
+      view: (slot, move) => {
+        const found = moveData(slot, move);
+        const used = found ? found.used : usedType(battle, vm, infos && infos.moves[move], slot, move);
+        return used ? VGC.buttonView({ id: toID(move), used, move: found }) : null;
+      },
+      guard: (slot, move) => (guard && guard.move === toID(move) && guard.slot === slot ? guard : null),
+      targetViews: aimed ? Object.fromEntries(aimed.targets.map((t) => [t.loc, VGC.targetView(t)])) : {},
     });
   }
 
@@ -413,8 +508,13 @@
     const battle = store.battles.get(current);
     if (!battle || (!battle.team.p1.length && !battle.team.p2.length)) return;
     const vm = viewModel(battle);
+    const playing = battle.mySide && !battle.ended && vm.dexReady;
+    const controls = playing ? marks.read(battle.room) : null;
+    const of = playing ? warningsFor(battle, vm, controls || { moves: [], target: null }) : null;
+    const data = playing ? insightsOf(battle, vm, controls, of) : null;
+    vm.fakeOut = data ? VGC.fakeOutView(data.fakeOut) : null;
     panel.render(vm);
-    markButtons(battle, vm);
+    if (playing) markButtons(battle, vm, controls, of, data);
     if (!vm.dexReady) setTimeout(schedule, 1500);
   }
 
@@ -467,6 +567,7 @@
           store.battles.delete(battle.room);
           lookups.delete(battle.room);
           advices.delete(battle.room);
+          insights.delete(battle.room);
           for (const n of [0, 1]) reaches.delete(`${battle.room} ${n}`);
           if (current === battle.room) {
             current = [...store.battles.keys()].pop() || null;

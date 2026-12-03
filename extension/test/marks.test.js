@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const { VGC, savedLines, until } = require('./helpers.js');
+require('../vendor/smogon-calc.js');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json')));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,8 +39,8 @@ const MOVES = {
 };
 
 function request(active, side) {
-  const pokemon = MY.map(([species, item, ability]) => ({ ident: `${side}: ${species}`, details: `${species}, L50`, stats: { spe: 100 }, item, ability, baseAbility: ability, moves: [] }));
-  const moves = active.map((name) => name && { moves: MY.find((m) => m[0] === name)[3].map((move) => ({ move, id: VGC.toID(move), target: MOVES[move][3], disabled: false })) });
+  const pokemon = MY.map(([species, item, ability]) => ({ ident: `${side}: ${species}`, details: `${species}, L50`, condition: '180/180', stats: { atk: 150, def: 120, spa: 150, spd: 120, spe: 100 }, item, ability, baseAbility: ability, moves: [] }));
+  const moves = active.map((name) => name && { canMegaEvo: name === 'Latias', moves: MY.find((m) => m[0] === name)[3].map((move) => ({ move, id: VGC.toID(move), target: MOVES[move][3], disabled: false })) });
   return `|request|${JSON.stringify({ active: moves, side: { id: side, pokemon } })}`;
 }
 
@@ -53,19 +54,20 @@ const targetMenu = '<div class="controls"><div class="switchmenu">'
   + '<button name="chooseMoveTarget" value="2" class="has-tooltip">Indeedee</button><button name="chooseMoveTarget" value="1" class="has-tooltip">Sylveon</button></div>'
   + '<div class="switchmenu"><button name="chooseMoveTarget" value="-2" class="has-tooltip">Garchomp</button></div></div>';
 
-async function open(turn, active, { stored = {}, game = 5, reach = null } = {}) {
+async function open(turn, active, { stored = {}, game = 5, reach = null, calc = false, extra = [], fakeOut = null } = {}) {
   const dom = new JSDOM(`<head></head><body><div id="room-${ROOM}"><div class="battle-controls"></div></div></body>`, { runScripts: 'outside-only', url: 'https://play.pokemonshowdown.com/' });
   const w = dom.window;
   const writes = [];
   const asks = [];
+  const insights = [];
   const side = game === 5 ? 'p2' : 'p1';
   w.eval('window.WebSocket = class extends EventTarget {}; WebSocket.OPEN = 1;');
   w.browser = {
     storage: { local: { get: async (k) => (k in stored ? { [k]: stored[k] } : {}), set: async (o) => void writes.push(o) } },
-    runtime: { sendMessage: async (m) => (m.type === 'lookup' ? USAGE : m.type === 'reach' ? (asks.push(m), reach) : {}) },
+    runtime: { sendMessage: async (m) => (m.type === 'lookup' ? (fakeOut ? { ...USAGE, usage: { ...USAGE.usage, [fakeOut]: { n: 10, items: [], natures: [], spreads: [{ nature: 'Adamant', sp: { hp: 32, atk: 32 }, pct: 50 }], abilities: [], moves: [{ name: 'fakeout', pct: 99 }] } } } : USAGE) : m.type === 'reach' ? (asks.push(m), reach) : m.type === 'insights' ? (insights.push(m), calc ? VGC.insights(JSON.parse(JSON.stringify(m)), globalThis.SmogonCalc) : {}) : {}) },
   };
   const table = (entries) => Object.fromEntries(entries.map((e) => [VGC.toID(e.name), e]));
-  const taken = { fairy: { Dragon: 3, Steel: 1 }, psychic: { Psychic: 2, Dark: 1 }, normal: { Ghost: 3 }, dragon: {}, ground: {}, fire: {}, dark: {}, steel: {} };
+  const taken = { fairy: { Dragon: 3, Steel: 1 }, psychic: { Psychic: 2, Dark: 1 }, normal: { Ghost: 3 }, dragon: {}, ground: {}, fire: { Ground: 1 }, dark: {}, steel: { Ground: 1 } };
   Object.assign(w, {
     BattlePokedex: table(Object.entries(TYPES).map(([name, types]) => ({
       name, types, abilities: ABILITIES[name] || ['Levitate'], baseSpecies: name.startsWith('Latias') ? 'Latias' : name, forme: '', baseStats: { spe: 80 }, spriteid: 'x',
@@ -80,7 +82,7 @@ async function open(turn, active, { stored = {}, game = 5, reach = null } = {}) 
       resourcePrefix: 'https://play.pokemonshowdown.com/', getPokemonIcon: () => '', getSpriteData: () => null }; }`);
   for (const group of manifest.content_scripts) for (const f of group.js) w.eval(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'));
   const ev = new w.Event('message');
-  ev.data = `a${JSON.stringify([`>${ROOM}\n${[request(active, side), ...until(savedLines(game), turn)].join('\n')}`])}`;
+  ev.data = `a${JSON.stringify([`>${ROOM}\n${[request(active, side), ...until(savedLines(game), turn), ...extra].join('\n')}`])}`;
   new w.WebSocket('wss://x').dispatchEvent(ev);
   await wait(200);
   const box = w.document.querySelector('.battle-controls');
@@ -90,7 +92,9 @@ async function open(turn, active, { stored = {}, game = 5, reach = null } = {}) 
   };
   const button = (name) => [...box.querySelectorAll('button')].find((b) => b.firstChild.textContent === name);
   const notes = (name) => [...button(name).querySelectorAll('.vgc-note')].map((n) => n.textContent);
-  return { w, box, draw, button, notes, writes, asks };
+  const lines = (name) => [...button(name).querySelectorAll('.vgc-line')].map((n) => n.textContent);
+  const badges = (name) => [...button(name).querySelectorAll('.vgc-type')].map((n) => n.textContent);
+  return { w, box, draw, button, notes, lines, badges, writes, asks, insights };
 }
 
 const FOLLOW = /^! Follow Me probable \(\d+%\): el ataque irá a Indeedee-F$/;
@@ -100,7 +104,7 @@ test('T2 against rival5: the attack on Sylveon will go to Indeedee', async () =>
   await p.draw(moveMenu('Latias', 0));
   assert.match(p.notes('Steel Wing')[0], /^! Contra Sylveon: Follow Me probable \(\d+%\), el ataque irá a Indeedee-F$/);
   assert.ok(p.button('Dragon Claw').classList.contains('vgc-partial'));
-  assert.deepStrictEqual(p.notes('Dragon Claw'), ['✕ Contra Sylveon: Fairy, inmune a Dragon']);
+  assert.deepStrictEqual(p.notes('Dragon Claw'), ['✕ Contra Sylveon: Hada, inmune a Dragón']);
   assert.deepStrictEqual(p.notes('Protect'), ['! Protect funcionó el turno anterior: ahora puede fallar']);
   assert.deepStrictEqual(p.notes('Dragon Dance'), []);
 
@@ -183,4 +187,73 @@ test('T2 against rival7: setup asks for my damage and names the rival it barely 
   await fine.draw(moveMenu('Latias', 0));
   await wait(200);
   assert.deepStrictEqual(fine.notes('Dragon Dance'), []);
+});
+
+test('badges and damage live with the warnings, asked once per state', async () => {
+  const p = await open(2, ['Latias', 'Garchomp'], { calc: true });
+  await p.draw(moveMenu('Latias', 0));
+  assert.deepStrictEqual([p.badges('Dragon Claw'), p.badges('Protect')], [['Dragón'], ['Normal']]);
+  assert.deepStrictEqual(p.notes('Dragon Claw'), ['✕ Contra Sylveon: Hada, inmune a Dragón']);
+  assert.match(p.lines('Dragon Claw')[0], /^(★ )?Ind \d+-\d+% /);
+  assert.deepStrictEqual(p.lines('Protect'), []);
+  assert.match(p.button('Dragon Claw').title, /^Contra Sylveon.*\nSylveon: no recomendado|\nIndeedee-F \(SP sin datos\)/s);
+  assert.match(p.button('Dragon Claw').title, /mínimo bulk posible/);
+  const asked = p.insights.length;
+  await p.draw(moveMenu('Latias', 0));
+  await p.draw(moveMenu('Latias', 0));
+  assert.strictEqual(p.insights.length, asked);
+  assert.strictEqual(p.lines('Dragon Claw').length, 1);
+  for (const b of p.box.querySelectorAll('button')) assert.strictEqual(b.disabled, false);
+
+  p.button('Steel Wing').click();
+  await p.draw(targetMenu);
+  assert.match(p.lines('Indeedee')[0], /^1er golpe \(SP sin datos\)$/);
+  assert.match(p.lines('Indeedee')[1], /^\d+-\d+% · (OHKO|\dHKO|4\+|\d-)/);
+  assert.match(p.lines('Sylveon')[0], /^irá a Indeedee-F$/);
+  assert.deepStrictEqual(p.lines('Garchomp'), []);
+});
+
+test('the line of my ally leaves the warning about it to the tooltip', async () => {
+  const on = async (calc) => {
+    const p = await open(2, ['Heatran', 'Garchomp'], { game: 6, calc, extra: ['|switch|p1a: Heatran|Heatran, L50|180/180', '|switch|p1b: Garchomp|Garchomp, L50|180/180'] });
+    await p.draw(moveMenu('Garchomp', 1));
+    return p;
+  };
+  const shown = await on(true);
+  assert.ok(shown.lines('Earthquake').some((t) => /^Hea \(aliado\) \d+-\d+% /.test(t)), shown.lines('Earthquake').join('|'));
+  assert.deepStrictEqual(shown.notes('Earthquake').filter((t) => /Golpea a/.test(t)), []);
+  assert.match(shown.button('Earthquake').title, /Golpea a Heatran x4/);
+  const plain = await on(false);
+  assert.deepStrictEqual(plain.notes('Earthquake').filter((t) => /Golpea a/.test(t)), ['! Golpea a Heatran x4']);
+});
+
+test('marking the Mega asks again with it, and the target menu keeps it', async () => {
+  const p = await open(2, ['Latias', 'Garchomp'], { extra: ['|-weather|SunnyDay'] });
+  await p.draw(`${moveMenu('Latias', 0)}<label><input type="checkbox" name="megaevo" /></label>`);
+  const last = () => p.insights.at(-1).mine.find((m) => m.slot === 0).mega;
+  assert.deepStrictEqual([last(), p.insights.at(-1).weather], [false, 'sunnyday']);
+  const box = p.box.querySelector('input');
+  box.checked = true;
+  box.dispatchEvent(new p.w.Event('change', { bubbles: true }));
+  await wait(150);
+  assert.strictEqual(last(), true);
+  p.button('Steel Wing').click();
+  await p.draw(targetMenu);
+  assert.strictEqual(last(), true);
+});
+
+test('Fake Out on T1: the button of Protect and the banner of the panel', async () => {
+  const p = await open(1, ['Latias', 'Garchomp'], { game: 7, calc: true });
+  const usage = p.insights.at(-1);
+  assert.ok(usage.foes.length === 2);
+  await p.draw(moveMenu('Latias', 0));
+  const banner = () => p.w.document.getElementById('vgc-coach-panel').shadowRoot.querySelector('.bn.fakeout');
+  assert.strictEqual(banner(), null); // no data says any of them carries it
+  const q = await open(1, ['Latias', null], { game: 7, calc: true, fakeOut: 'rillaboom', extra: ['|switch|p1a: Latias|Latias, L50|180/180'] });
+  await q.draw(moveMenu('Latias', 0));
+  const shown = q.w.document.getElementById('vgc-coach-panel').shadowRoot.querySelector('.bn.fakeout');
+  assert.match(shown.textContent, /^Fake Out de RillaboomFake Out probable sobre Latias/);
+  assert.strictEqual(q.button('Protect').querySelector('.vgc-tip').textContent, '🛡 Fake Out probable: Protect lo desperdicia');
+  assert.match(q.button('Protect').title, /Fake Out probable sobre Latias.*: Protect lo desperdicia/);
+  assert.deepStrictEqual(q.notes('Protect'), []);
 });

@@ -127,6 +127,7 @@
     if (msg.type === 'lookup') return lookup(msg);
     if (msg.type === 'advise') return advise(msg);
     if (msg.type === 'reach') return Promise.resolve(VGC.reach(msg, globalThis.SmogonCalc));
+    if (msg.type === 'insights') return Promise.resolve(VGC.insights(msg, globalThis.SmogonCalc));
     return undefined;
   });
 })();

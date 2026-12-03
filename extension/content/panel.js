@@ -5,12 +5,6 @@
   const VGC = (globalThis.VGC = globalThis.VGC || {});
   const { toID } = VGC;
 
-  const TYPE_COLORS = {
-    Normal: '#8a8a68', Fire: '#d9690f', Water: '#4a73d9', Electric: '#b58f00', Grass: '#4d9a2a', Ice: '#4a9a97',
-    Fighting: '#c22e28', Poison: '#a33ea1', Ground: '#a8822c', Flying: '#8a74d6', Psychic: '#f95587', Bug: '#7f8a12',
-    Rock: '#8f7d2a', Ghost: '#735797', Dragon: '#6f35fc', Dark: '#705746', Steel: '#7d7d9c', Fairy: '#c4588c',
-  };
-
   const CSS = `
     :host { all: initial; }
     * { box-sizing: border-box; }
@@ -37,6 +31,7 @@
     small, .dim { color: var(--dim); }
     .terrain { background: var(--terrain); } .weather { background: var(--weather); } .trickroom { background: var(--room); }
     .tailwind-rival, .tailwind-mine { background: var(--wind); }
+    .fakeout { background: var(--wind); }
     .m { border-top: 1px solid var(--ln); }
     .active { box-shadow: inset 4px 0 var(--bar); }
     summary { list-style: none; cursor: pointer; } summary::-webkit-details-marker { display: none; }
@@ -64,8 +59,9 @@
     .moves { flex: 1; min-width: 0; }
     .mv .tag { flex-basis: 100%; }
     .mv { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 3px 0; }
-    .mn { width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .track { flex: 1; height: 8px; border-radius: 4px; background: var(--tr); overflow: hidden; }
+    .mn { width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mv .type { margin: 0 -4px 0 0; } .tag .weak { color: var(--red); font-weight: 700; } .tag .sp { color: var(--grn); }
+    .track { flex: 1; min-width: 16px; height: 8px; border-radius: 4px; background: var(--tr); overflow: hidden; }
     .fill { height: 100%; background: var(--bar); }
     .pc { width: 40px; text-align: right; }
     .sure { color: var(--ok); font-weight: 600; } .sure .fill { background: var(--ok); }
@@ -212,8 +208,8 @@
     spriteSelect.addEventListener('change', () => onSettings({ sprites: spriteSelect.value }));
 
     function typePill(name) {
-      const node = el('span', 'type', name);
-      node.style.background = TYPE_COLORS[name] || '#666';
+      const node = el('span', 'type', VGC.typeName(name));
+      node.style.background = VGC.TYPE_COLORS[name] || '#666';
       return node;
     }
 
@@ -247,28 +243,32 @@
     function tooltip(info, r) {
       if (!info) return '';
       const prio = info.priority ? `prioridad ${info.priority > 0 ? '+' : ''}${info.priority}` : '';
-      let type = info.type;
+      let type = info.type && VGC.typeName(info.type);
       if (r && r.used) {
-        type = r.used.reason ? `${r.used.type} (${r.used.reason}; base ${info.type})` : r.used.type;
-        for (const o of r.maybe) type += ` o ${o.type} con ${display({ name: o.reason }, null)} ${pct(o.p)}`;
+        type = r.used.reason ? `${VGC.typeName(r.used.type)} (${r.used.reason}; base ${VGC.typeName(info.type)})` : VGC.typeName(r.used.type);
+        for (const o of r.maybe) type += ` o ${VGC.typeName(o.type)} con ${display({ name: o.reason }, null)} ${pct(o.p)}`;
       }
       const versus = r && r.versus ? r.versus.map((v) => `x${v.mult} ${v.name}`).join(', ') : '';
       return [type, info.category, info.basePower ? `${info.basePower} BP` : '', prio, versus, info.shortDesc].filter(Boolean).join(' · ');
     }
 
-    // a changed type, and what it is not neutral against on my side
+    const typesOf = (r, info) => (info && info.type ? VGC.moveTypes(r.id, r.used ? r.used.type : info.type) : []);
+
+    // why the type changed, the exception of the move and what it does to my side
     function moveTag(r) {
-      const tags = [];
-      if (r.used && r.used.reason) tags.push(r.used.type);
-      for (const v of r.versus || []) if (v.mult >= 2 || v.mult <= 0.5) tags.push(`x${v.mult} ${v.name}`);
-      return tags.length ? el('small', 'tag', `${tags.join(' · ')}`) : null;
+      const out = el('small', 'tag');
+      const add = (node) => out.append(...(out.childNodes.length ? [' · ', node] : [node]));
+      if (r.used && r.used.reason) add(`por ${r.used.reason}`);
+      if (VGC.effectNote(r.id)) add(el('b', 'sp', VGC.effectNote(r.id)));
+      for (const v of r.versus || []) add(el('span', v.mult >= 2 ? 'weak' : '', `x${v.mult} ${v.name}`));
+      return out.childNodes.length ? out : null;
     }
 
     function moveBar(r, table) {
       const fill = el('div', 'fill');
       fill.style.width = pct(r.p);
       const node = el('div', r.confirmed ? 'mv sure' : 'mv',
-        el('span', 'mn', display(r, table)), el('span', 'track', fill), el('span', 'pc', r.confirmed ? '✓' : pct(r.p)), moveTag(r));
+        el('span', 'mn', display(r, table)), ...typesOf(r, table && table[r.name || r.id]).map(typePill), el('span', 'track', fill), el('span', 'pc', r.confirmed ? '✓' : pct(r.p)), moveTag(r));
       node.title = [tooltip(table && table[r.name || r.id], r), r.count !== undefined && !r.confirmed ? `visto ${r.count}/${r.n}` : ''].filter(Boolean).join(' · ');
       return node;
     }
@@ -360,7 +360,7 @@
       if (boosts) more.append(kv('Cambios', boosts));
       if (row.types) {
         const rest = [['0.5', 'x½'], ['0.25', 'x¼'], ['0', 'x0']].filter(([m]) => row.types[m]);
-        if (rest.length) more.append(kv('Resiste', rest.map(([m, t]) => `${t} ${row.types[m].join(', ')}`).join(' · ')));
+        if (rest.length) more.append(kv('Resiste', rest.map(([m, t]) => `${t} ${row.types[m].map(VGC.typeName).join(', ')}`).join(' · ')));
       }
       if (est.moves.length > 4) more.append(kv('Otros', est.moves.slice(4, 10).map((r) => `${display(r, names.moves)} ${pct(r.p)}`).join(' · ')));
       if (est.items.length > 2) more.append(kv('Objetos', est.items.slice(2, 5).map((r) => `${display(r, names.items)} ${pct(r.p)}`).join(' · ')));
@@ -423,6 +423,7 @@
         flip.addEventListener('click', onFlip);
         parts.push(el('div', 'info', 'Espectador (no se registra) ', flip));
       }
+      if (vm.fakeOut) parts.push(el('div', 'bn fakeout', el('b', '', `Fake Out de ${vm.fakeOut.by}`), el('small', '', vm.fakeOut.full)));
       for (const b of vm.banner) {
         const turns = b.turns ? ` ${b.turns} turno${b.turns === '1' ? '' : 's'}` : '';
         parts.push(el('div', `bn ${b.kind}`, el('b', '', b.name), turns, b.note ? el('small', '', b.note) : null));

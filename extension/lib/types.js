@@ -3,6 +3,19 @@
   const VGC = (globalThis.VGC = globalThis.VGC || {});
   const { toID } = VGC;
 
+  const TYPE_NAMES = {
+    Normal: 'Normal', Fire: 'Fuego', Water: 'Agua', Electric: 'Eléctrico', Grass: 'Planta', Ice: 'Hielo', Fighting: 'Lucha', Poison: 'Veneno', Ground: 'Tierra',
+    Flying: 'Volador', Psychic: 'Psíquico', Bug: 'Bicho', Rock: 'Roca', Ghost: 'Fantasma', Dragon: 'Dragón', Dark: 'Siniestro', Steel: 'Acero', Fairy: 'Hada',
+  };
+  const typeName = (type) => TYPE_NAMES[type] || type;
+
+  // dark enough for white text (contrast 4.5 or more)
+  const TYPE_COLORS = {
+    Normal: '#757558', Fire: '#b8580a', Water: '#476fd2', Electric: '#8f7100', Grass: '#3f8120', Ice: '#3b7d7b',
+    Fighting: '#c22e28', Poison: '#a33ea1', Ground: '#8e6e22', Flying: '#7964bc', Psychic: '#c6406a', Bug: '#6f790e',
+    Rock: '#817124', Ghost: '#735797', Dragon: '#6f35fc', Dark: '#705746', Steel: '#71718d', Fairy: '#b24f7e',
+  };
+
   // Showdown's damageTaken codes: 0 neutral, 1 weak, 2 resists, 3 immune.
   const CODE = { 0: 1, 1: 2, 2: 0.5, 3: 0 };
 
@@ -75,6 +88,10 @@
     return electrified ? { type: 'Electric', reason: 'Electrify' } : out;
   }
 
+  // Every type a move counts as; Flying Press is also Flying.
+  const moveTypes = (move, type) => (toID(move) === 'flyingpress' && type !== 'Flying' ? [type, 'Flying'] : [type]);
+  const effectNote = (move) => (toID(move) === 'freezedry' ? 'x2 contra Agua' : null);
+
   // Multiplier of a move of that type against those types.
   function effectiveness(move, type, types, chart, ability) {
     if (ABILITY_IMMUNITY[toID(ability)] === type) return 0;
@@ -85,5 +102,5 @@
     }, 1);
   }
 
-  Object.assign(VGC, { ABILITY_IMMUNITY, matchups, moveType, effectiveness });
+  Object.assign(VGC, { ABILITY_IMMUNITY, TYPE_NAMES, TYPE_COLORS, typeName, matchups, moveType, moveTypes, effectNote, effectiveness });
 })();

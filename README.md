@@ -131,6 +131,13 @@ npm run build    # web-ext-artifacts/vgc-coach-live.xpi
 
 **Team preview advice.** Before you choose, the panel suggests four, a second four and up to two leads, each with the numbers behind it, plus the threats without an answer and the matrix of my six against theirs. The damage is `@smogon/calc` 0.11.0 packed in `vendor/` (`npm run vendor` rebuilds it from the sidecar's copy) and runs in the background page. The rules and their weights are in `lib/advisor.js`. My Earthquake counts the area reduction and, when the rival has a near-certain Grassy Surge (80%), the terrain. A rival that takes me down in one hit (best roll) before I act, by speed, priority, or with Tailwind or Choice Scarf at 30% or more, makes the cell -1.15 whatever I would do to it. A rival known only by inferred STAB counts half and is marked. A lead that falls that way to a likely opener pays, more without Protect; openers come from my games (n of 3 or more), else from Fake Out, Tailwind, Trick Room, weather or terrain. The weights are a judgement, not fitted to games. A lead whose area attack hits its partner x2 or x4 never comes out. What was advised is saved with the battle, and `coach report` compares the record of following it or not, with each version of the advisor apart.
 
+**Moves in battle.** Each move of mine and of the rival carries its current type (weather, terrain, ability and Mega included), with the two types of Flying Press and the Freeze-Dry exception. On my buttons, each attack also gets one line: its best target, the damage range in percent of the current HP, and the fewest hits to KO with their chance. The star marks the best option of that Pokémon: KO chance times accuracy, then damage, minus what an area attack does to my ally. The breakdown by target is in the tooltip and on the target menu. A Fake Out warning names my biggest threat this turn and marks its Protect. It only suggests: nothing is clicked, moved or blocked.
+
+- `≈` set inferred, or open team sheet with estimated Stat Points (sheets carry no Stat Points). The range is the central 90%; KO chances use every weighted spread, item and ability.
+- `?` no public spreads: the range goes from the bulkiest to the frailest possible, without a KO chance.
+- Rolls only, no critical hits. My own stat changes count between hits. So do Leftovers and Sitrus Berry when the item is certain or at least 80% likely, and Grassy Terrain while it lasts.
+- Follow Me and Rage Powder move the star to the redirector when revealed or at least 80% likely.
+
 **Install in Zen, permanent.** Zen 1.24.3b is built with `MOZ_REQUIRE_SIGNING: false`, so it accepts the unsigned package:
 
 1. `npm run build`.

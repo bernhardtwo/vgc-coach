@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "vgc-coach live",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "Panel del rival y registro de partidas de Pokémon Showdown para vgc-coach.",
   "browser_specific_settings": {
     "gecko": {
@@ -19,6 +19,8 @@
       "lib/alerts.js",
       "lib/warnings.js",
       "vendor/smogon-calc.js",
+      "lib/damage.js",
+      "lib/insights.js",
       "lib/advisor.js",
       "background/background.js"
     ] },
@@ -42,6 +44,7 @@
         "lib/logger.js",
         "content/advice-view.js",
         "content/panel.js",
+        "content/insight-view.js",
         "content/move-marks.js",
         "content/main.js"
       ],

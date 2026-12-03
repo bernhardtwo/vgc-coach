@@ -71,7 +71,7 @@ test('Fake Out after its first turn and against Ghost', () => {
   const late = warn('fakeout', [INDEEDEE], { me: { acted: true } });
   assert.strictEqual(level(late.move), 'red');
   assert.strictEqual(level(late.targets[1]), 'red');
-  assert.deepStrictEqual(warn('fakeout', [foe('G', ['Ghost'])]).move, { level: 'red', notes: ['Ghost: inmune a Normal'] });
+  assert.deepStrictEqual(warn('fakeout', [foe('G', ['Ghost'])]).move, { level: 'red', notes: ['Fantasma: inmune a Normal'] });
   assert.strictEqual(warn('fakeout', [foe('G', ['Ghost'])], { me: { ability: 'Scrappy' } }).move, null);
 });
 
@@ -89,11 +89,11 @@ test('immunity by type', () => {
 
 test('immunity by ability: red when certain, amber from 80%, nothing below', () => {
   const ep = warn('earthpower', [LATIOS, SNEASLER]);
-  assert.deepStrictEqual(ep.move, { level: 'partial', notes: ['Contra Latios: Levitate, inmune a Ground'] });
-  assert.deepStrictEqual(ep.targets, { 1: { level: 'red', notes: ['Levitate: inmune a Ground'] }, 2: null });
+  assert.deepStrictEqual(ep.move, { level: 'partial', notes: ['Contra Latios: Levitate, inmune a Tierra'] });
+  assert.deepStrictEqual(ep.targets, { 1: { level: 'red', notes: ['Levitate: inmune a Tierra'] }, 2: null });
   const heat = (abilities) => warn('overheat', [foe('Heatran', ['Steel'], { abilities })]).move;
   assert.strictEqual(level(heat(sure('Flash Fire'))), 'red');
-  assert.deepStrictEqual(heat(maybe('Flash Fire', 0.92)), { level: 'amber', notes: ['Flash Fire 92%: inmune a Fire'] });
+  assert.deepStrictEqual(heat(maybe('Flash Fire', 0.92)), { level: 'amber', notes: ['Flash Fire 92%: inmune a Fuego'] });
   assert.strictEqual(heat(maybe('Flash Fire', 0.79)), null);
   for (const [id, ability] of [
     ['thunderbolt', 'Lightning Rod'], ['thunderbolt', 'Volt Absorb'], ['surf', 'Storm Drain'], ['surf', 'Water Absorb'], ['energyball', 'Sap Sipper'],
